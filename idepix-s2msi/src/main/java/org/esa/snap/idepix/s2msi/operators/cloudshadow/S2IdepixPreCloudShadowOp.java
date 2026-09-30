@@ -53,6 +53,9 @@ public class S2IdepixPreCloudShadowOp extends Operator {
     private final AtomicBoolean profileLogged = new AtomicBoolean();
     private final LongAdder profileGeometryNanos = new LongAdder();
     private final LongAdder profileSourceReadNanos = new LongAdder();
+    private final LongAdder profileFlagReadNanos = new LongAdder();
+    private final LongAdder profileB8aReadNanos = new LongAdder();
+    private final LongAdder profileB3ReadNanos = new LongAdder();
     private final LongAdder profileMaskPreparationNanos = new LongAdder();
     private final LongAdder profileBulkShiftNanos = new LongAdder();
     private final LongAdder profileTotalNanos = new LongAdder();
@@ -188,10 +191,12 @@ public class S2IdepixPreCloudShadowOp extends Operator {
 
         final Rectangle sourceRectangle = CloudShadowUtils.getSourceRectangle(getSourceProduct(), targetRectangle, cloudShadowRelativePath);
         profileAdd(profileGeometryNanos, stageStart);
+        final long sourceReadsStart = profileStart();
         stageStart = profileStart();
         Tile sourceTileFlag1 = getSourceTile(sourceBandFlag1, sourceRectangle, new BorderExtenderConstant(new double[]{Double.NaN}));
+        profileAdd(profileFlagReadNanos, stageStart);
         if (skipInvalidTiles && CloudShadowUtils.isCompletelyInvalid(sourceTileFlag1)) {
-            profileAdd(profileSourceReadNanos, stageStart);
+            profileAdd(profileSourceReadNanos, sourceReadsStart);
             profileAdd(profileTotalNanos, totalStart);
             profileTileCompleted(targetRectangle);
             return;
@@ -201,9 +206,14 @@ public class S2IdepixPreCloudShadowOp extends Operator {
 
         final int[] flagArray = new int[sourceLength];
 
-        final float[][] clusterData = {getSamples(sourceBandClusterA, sourceRectangle),
-                getSamples(sourceBandClusterB, sourceRectangle)};
-        profileAdd(profileSourceReadNanos, stageStart);
+        stageStart = profileStart();
+        final float[] b8aSamples = getSamples(sourceBandClusterA, sourceRectangle);
+        profileAdd(profileB8aReadNanos, stageStart);
+        stageStart = profileStart();
+        final float[] b3Samples = getSamples(sourceBandClusterB, sourceRectangle);
+        profileAdd(profileB3ReadNanos, stageStart);
+        final float[][] clusterData = {b8aSamples, b3Samples};
+        profileAdd(profileSourceReadNanos, sourceReadsStart);
         stageStart = profileStart();
 
         FlagDetector flagDetector = new FlagDetector(
@@ -236,9 +246,10 @@ public class S2IdepixPreCloudShadowOp extends Operator {
     void logProfile() {
         if (profileLogged.compareAndSet(false, true)) {
             getLogger().info(String.format(
-                    "IdePix S2 cloud-shadow pre profile: tiles=%d, geometry=%.3fs, sourceReads=%.3fs, maskPreparation=%.3fs, " +
+                    "IdePix S2 cloud-shadow pre profile: tiles=%d, geometry=%.3fs, sourceReads=%.3fs (flags=%.3fs, B8A=%.3fs, B3=%.3fs), maskPreparation=%.3fs, " +
                             "bulkShift=%.3fs, total=%.3fs",
-                    profileTiles.get(), seconds(profileGeometryNanos), seconds(profileSourceReadNanos), seconds(profileMaskPreparationNanos),
+                    profileTiles.get(), seconds(profileGeometryNanos), seconds(profileSourceReadNanos),
+                    seconds(profileFlagReadNanos), seconds(profileB8aReadNanos), seconds(profileB3ReadNanos), seconds(profileMaskPreparationNanos),
                     seconds(profileBulkShiftNanos), seconds(profileTotalNanos)));
         }
     }
@@ -263,9 +274,10 @@ public class S2IdepixPreCloudShadowOp extends Operator {
             if (completed % PROFILE_INTERVAL == 0) {
                 getLogger().info(String.format(
                         "IdePix S2 cloud-shadow pre progress: completedTiles=%d, lastTile=%s, geometry=%.3fs, " +
-                                "sourceReads=%.3fs, maskPreparation=%.3fs, bulkShift=%.3fs, total=%.3fs",
+                                "sourceReads=%.3fs (flags=%.3fs, B8A=%.3fs, B3=%.3fs), maskPreparation=%.3fs, bulkShift=%.3fs, total=%.3fs",
                         completed, targetRectangle, seconds(profileGeometryNanos),
-                        seconds(profileSourceReadNanos), seconds(profileMaskPreparationNanos), seconds(profileBulkShiftNanos),
+                        seconds(profileSourceReadNanos), seconds(profileFlagReadNanos), seconds(profileB8aReadNanos), seconds(profileB3ReadNanos),
+                        seconds(profileMaskPreparationNanos), seconds(profileBulkShiftNanos),
                         seconds(profileTotalNanos)));
             }
         }
