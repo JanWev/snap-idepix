@@ -137,6 +137,13 @@ For product descriptions and file naming conventions see the Sentinel-2 MSI Prod
 </p>
 
 <p class="i1">
+    <b>Internal tile-size multiplier: </b><br>
+    Experimental performance setting. Multiplies IdePix's historical 610-pixel internal preferred
+    tile size by 1, 2, or 3. Larger tiles reduce tile boundaries and overlap in cloud-shadow
+    processing, but increase peak memory per concurrent tile. The default value is 1.
+</p>
+
+<p class="i1">
     <b>Compute a cloud buffer: </b><br>
     Whether to add an additional safety buffer around clouds. The buffer is written as the
     <code>IDEPIX_CLOUD_BUFFER</code> flag on otherwise clear pixels.
