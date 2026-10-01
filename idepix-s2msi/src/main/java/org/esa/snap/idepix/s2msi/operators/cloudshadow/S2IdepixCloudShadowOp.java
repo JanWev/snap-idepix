@@ -2,7 +2,9 @@ package org.esa.snap.idepix.s2msi.operators.cloudshadow;
 
 import com.bc.ceres.core.ProgressMonitor;
 import com.sun.media.jai.util.SunTileCache;
+import org.esa.snap.core.datamodel.Band;
 import org.esa.snap.core.datamodel.Product;
+import org.esa.snap.core.datamodel.ProductData;
 import org.esa.snap.core.datamodel.RasterDataNode;
 import org.esa.snap.core.datamodel.StxFactory;
 import org.esa.snap.core.gpf.GPF;
@@ -25,6 +27,7 @@ import javax.media.jai.JAI;
 import javax.media.jai.PointOpImage;
 import javax.media.jai.TileCache;
 import java.awt.image.RenderedImage;
+import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
@@ -134,8 +137,13 @@ public class S2IdepixCloudShadowOp extends Operator {
         float viewAzimuthMean = getGeometryMean(s2BandsProduct, S2IdepixConstants.VIEW_AZIMUTH_BAND_NAME);
         sunAzimuthMean = convertToApparentSunAzimuth(sunAzimuthMean, viewZenithMean, viewAzimuthMean);
 
+        final long materializationStartNanos = System.nanoTime();
+        Product preClassificationProduct = materializeCloudShadowClassificationProduct(classificationProduct);
+        LOGGER.info(String.format("IdePix S2 cloud-shadow profile: classificationFlagMaterialization=%.3fs",
+                elapsedSeconds(materializationStartNanos)));
+
         HashMap<String, Product> preInput = new HashMap<>();
-        preInput.put("s2ClassifProduct", classificationProduct);
+        preInput.put("s2ClassifProduct", preClassificationProduct);
         preInput.put("s2BandsProduct", s2BandsProduct);
         Map<String, Object> preParams = new HashMap<>();
         preParams.put("sunZenithMean", sunZenithMean);
@@ -210,6 +218,33 @@ public class S2IdepixCloudShadowOp extends Operator {
 
     private static double elapsedSeconds(long startNanos) {
         return (System.nanoTime() - startNanos) / 1_000_000_000.0;
+    }
+
+    /**
+     * Materializes the already resampled cloud-shadow classification flags once. Preprocessing requests
+     * overlapping, path-expanded rectangles; reading its lazy source band per rectangle otherwise repeats
+     * the much more expensive upstream classification evaluation.
+     */
+    static Product materializeCloudShadowClassificationProduct(Product sourceProduct) {
+        final Band sourceBand = sourceProduct.getBand("pixel_classif_flags");
+        if (sourceBand == null) {
+            throw new OperatorException("Missing cloud-shadow classification band 'pixel_classif_flags'.");
+        }
+
+        final int width = sourceProduct.getSceneRasterWidth();
+        final int height = sourceProduct.getSceneRasterHeight();
+        final int[] samples = new int[width * height];
+        try {
+            sourceBand.readPixels(0, 0, width, height, samples, ProgressMonitor.NULL);
+        } catch (IOException e) {
+            throw new OperatorException("Failed to materialize cloud-shadow classification flags.", e);
+        }
+
+        final Product materializedProduct = new Product(sourceProduct.getName() + "_cloud_shadow_flags",
+                sourceProduct.getProductType(), width, height);
+        final Band materializedBand = materializedProduct.addBand(sourceBand.getName(), sourceBand.getDataType());
+        materializedBand.setRasterData(ProductData.createInstance(samples));
+        return materializedProduct;
     }
 
     private float getGeometryMean(Product classificationProduct, String rdnName) {
