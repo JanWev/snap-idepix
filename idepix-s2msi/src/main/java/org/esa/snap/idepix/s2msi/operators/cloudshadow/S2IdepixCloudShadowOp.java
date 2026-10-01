@@ -17,6 +17,7 @@ import org.esa.snap.core.gpf.annotations.SourceProduct;
 import org.esa.snap.core.gpf.annotations.TargetProduct;
 import org.esa.snap.core.gpf.internal.OperatorExecutor;
 import org.esa.snap.core.image.VectorDataMaskOpImage;
+import org.esa.snap.core.util.ProductUtils;
 import org.esa.snap.core.util.SystemUtils;
 import org.esa.snap.core.util.math.MathUtils;
 import org.esa.snap.idepix.s2msi.util.S2IdepixConstants;
@@ -26,6 +27,7 @@ import javax.media.jai.CachedTile;
 import javax.media.jai.JAI;
 import javax.media.jai.PointOpImage;
 import javax.media.jai.TileCache;
+import java.awt.Dimension;
 import java.awt.image.RenderedImage;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -34,6 +36,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Observer;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.logging.Logger;
 
 @OperatorMetadata(alias = "Idepix.S2.CloudShadow",
@@ -223,7 +229,8 @@ public class S2IdepixCloudShadowOp extends Operator {
     /**
      * Materializes the already resampled cloud-shadow classification flags once. Preprocessing requests
      * overlapping, path-expanded rectangles; reading its lazy source band per rectangle otherwise repeats
-     * the much more expensive upstream classification evaluation.
+     * the much more expensive upstream classification evaluation. The source is read in its preferred
+     * tiles so that upstream classification can run concurrently without overlap.
      */
     static Product materializeCloudShadowClassificationProduct(Product sourceProduct) {
         final Band sourceBand = sourceProduct.getBand("pixel_classif_flags");
@@ -234,17 +241,60 @@ public class S2IdepixCloudShadowOp extends Operator {
         final int width = sourceProduct.getSceneRasterWidth();
         final int height = sourceProduct.getSceneRasterHeight();
         final int[] samples = new int[width * height];
+        final Dimension tileSize = sourceProduct.getPreferredTileSize();
+        final int tileWidth = tileSize != null && tileSize.width > 0 ? tileSize.width : 512;
+        final int tileHeight = tileSize != null && tileSize.height > 0 ? tileSize.height : 512;
+        final int tileCountX = (width + tileWidth - 1) / tileWidth;
+        final int tileCountY = (height + tileHeight - 1) / tileHeight;
+        final int tileCount = tileCountX * tileCountY;
+        final int parallelism = Math.max(1, Math.min(tileCount,
+                Integer.getInteger("snap.parallelism", Runtime.getRuntime().availableProcessors())));
+        final ExecutorService executor = Executors.newFixedThreadPool(parallelism);
+        final List<Future<?>> futures = new ArrayList<>(tileCount);
         try {
-            sourceBand.readPixels(0, 0, width, height, samples, ProgressMonitor.NULL);
-        } catch (IOException e) {
-            throw new OperatorException("Failed to materialize cloud-shadow classification flags.", e);
+            for (int y = 0; y < height; y += tileHeight) {
+                final int sourceY = y;
+                final int readHeight = Math.min(tileHeight, height - sourceY);
+                for (int x = 0; x < width; x += tileWidth) {
+                    final int sourceX = x;
+                    final int readWidth = Math.min(tileWidth, width - sourceX);
+                    futures.add(executor.submit(() -> {
+                        try {
+                            readFlagTile(sourceBand, sourceX, sourceY, readWidth, readHeight, width, samples);
+                        } catch (IOException e) {
+                            throw new OperatorException("Failed to read cloud-shadow classification flags.", e);
+                        }
+                    }));
+                }
+            }
+            for (Future<?> future : futures) {
+                future.get();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new OperatorException("Interrupted while materializing cloud-shadow classification flags.", e);
+        } catch (ExecutionException e) {
+            throw new OperatorException("Failed to materialize cloud-shadow classification flags.", e.getCause());
+        } finally {
+            executor.shutdownNow();
         }
 
         final Product materializedProduct = new Product(sourceProduct.getName() + "_cloud_shadow_flags",
                 sourceProduct.getProductType(), width, height);
+        ProductUtils.copyGeoCoding(sourceProduct, materializedProduct);
         final Band materializedBand = materializedProduct.addBand(sourceBand.getName(), sourceBand.getDataType());
         materializedBand.setRasterData(ProductData.createInstance(samples));
         return materializedProduct;
+    }
+
+    private static void readFlagTile(Band sourceBand, int sourceX, int sourceY, int readWidth, int readHeight,
+                                     int targetWidth, int[] targetSamples) throws IOException {
+        final int[] tileSamples = sourceBand.readPixels(sourceX, sourceY, readWidth, readHeight,
+                new int[readWidth * readHeight], ProgressMonitor.NULL);
+        for (int row = 0; row < readHeight; row++) {
+            System.arraycopy(tileSamples, row * readWidth, targetSamples,
+                    (sourceY + row) * targetWidth + sourceX, readWidth);
+        }
     }
 
     private float getGeometryMean(Product classificationProduct, String rdnName) {
