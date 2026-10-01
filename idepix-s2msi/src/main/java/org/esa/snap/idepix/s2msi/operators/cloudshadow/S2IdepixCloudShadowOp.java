@@ -52,8 +52,6 @@ import java.util.logging.Logger;
 public class S2IdepixCloudShadowOp extends Operator {
 
     private static final Logger LOGGER = SystemUtils.LOG;
-    static final String MATERIALIZE_CLASSIFICATION_FLAGS_PROPERTY =
-            "snap.idepix.s2msi.cloudshadow.materializeClassificationFlags";
 
     @SourceProduct(description = "The original input product")
     private Product l1cProduct;
@@ -118,8 +116,6 @@ public class S2IdepixCloudShadowOp extends Operator {
 
     @Override
     public void initialize() throws OperatorException {
-        // Diagnostic branch: log wall-clock phase times unconditionally to avoid launcher-property ambiguity.
-        final long initializeStartNanos = System.nanoTime();
         final TileCache tileCache = JAI.getDefaultInstance().getTileCache();
         final Observer observer = (o, arg) -> {
             if (arg instanceof CachedTile && ((CachedTile) arg).getAction() == 0) {
@@ -145,18 +141,7 @@ public class S2IdepixCloudShadowOp extends Operator {
         float viewAzimuthMean = getGeometryMean(s2BandsProduct, S2IdepixConstants.VIEW_AZIMUTH_BAND_NAME);
         sunAzimuthMean = convertToApparentSunAzimuth(sunAzimuthMean, viewZenithMean, viewAzimuthMean);
 
-        final boolean materializeClassificationFlags = Boolean.parseBoolean(
-                System.getProperty(MATERIALIZE_CLASSIFICATION_FLAGS_PROPERTY, "true"));
-        final Product preClassificationProduct;
-        if (materializeClassificationFlags) {
-            final long materializationStartNanos = System.nanoTime();
-            preClassificationProduct = materializeCloudShadowClassificationProduct(classificationProduct);
-            LOGGER.info(String.format("IdePix S2 cloud-shadow profile: classificationFlagMaterialization=%.3fs",
-                    elapsedSeconds(materializationStartNanos)));
-        } else {
-            preClassificationProduct = classificationProduct;
-            LOGGER.info("IdePix S2 cloud-shadow profile: classificationFlagMaterialization=disabled");
-        }
+        final Product preClassificationProduct = materializeCloudShadowClassificationProduct(classificationProduct);
 
         HashMap<String, Product> preInput = new HashMap<>();
         preInput.put("s2ClassifProduct", preClassificationProduct);
@@ -177,7 +162,6 @@ public class S2IdepixCloudShadowOp extends Operator {
 
         //trigger computation of all tiles
         LOGGER.info("Executing Cloud Shadow Preprocessing");
-        final long preprocessingStartNanos = System.nanoTime();
         if (tileCache instanceof SunTileCache) {
             ((SunTileCache) tileCache).enableDiagnostics();
             ((SunTileCache) tileCache).addObserver(observer);
@@ -189,9 +173,6 @@ public class S2IdepixCloudShadowOp extends Operator {
         }
         LOGGER.info("Executed Cloud Shadow Preprocessing");
         cloudShadowPreProcessingOperator.logProfile();
-        LOGGER.info(String.format(
-                "IdePix S2 cloud-shadow profile: fullScenePreprocessing=%.3fs, initializationThroughPreprocessing=%.3fs",
-                elapsedSeconds(preprocessingStartNanos), elapsedSeconds(initializeStartNanos)));
 
         NCloudOverLand = cloudShadowPreProcessingOperator.getNCloudOverLandPerTile();
         NCloudOverWater = cloudShadowPreProcessingOperator.getNCloudOverWaterPerTile();
@@ -228,12 +209,6 @@ public class S2IdepixCloudShadowOp extends Operator {
         Product postProduct = GPF.createProduct("Idepix.S2.CloudShadow.Postprocess", postParams, postInput);
 
         setTargetProduct(prepareTargetProduct(sourceResolution, postProduct));
-        LOGGER.info(String.format("IdePix S2 cloud-shadow profile: initializationTotal=%.3fs",
-                elapsedSeconds(initializeStartNanos)));
-    }
-
-    private static double elapsedSeconds(long startNanos) {
-        return (System.nanoTime() - startNanos) / 1_000_000_000.0;
     }
 
     /**

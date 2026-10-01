@@ -44,8 +44,7 @@ import java.util.concurrent.atomic.LongAdder;
 
 public class S2IdepixPreCloudShadowOp extends Operator {
 
-    // Diagnostic branch: collect preprocessing stage timings unconditionally.
-    private static final boolean PROFILE = true;
+    private static final boolean PROFILE = Boolean.getBoolean("snap.idepix.s2msi.cloudshadow.profile");
     private static final int PROFILE_INTERVAL = Math.max(1,
             Integer.getInteger("snap.idepix.s2msi.cloudshadow.profile.interval", 10));
 
@@ -244,7 +243,7 @@ public class S2IdepixPreCloudShadowOp extends Operator {
     }
 
     void logProfile() {
-        if (profileLogged.compareAndSet(false, true)) {
+        if (PROFILE && profileLogged.compareAndSet(false, true)) {
             getLogger().info(String.format(
                     "IdePix S2 cloud-shadow pre profile: tiles=%d, geometry=%.3fs, sourceReads=%.3fs (flags=%.3fs, B8A=%.3fs, B3=%.3fs), maskPreparation=%.3fs, " +
                             "bulkShift=%.3fs, total=%.3fs",
