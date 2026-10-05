@@ -132,4 +132,21 @@ public class S2IdepixPreCloudShadowOpTest {
                 .readPixels(0, 0, 3, 2, new int[expected.length]));
     }
 
+
+    @Test
+    public void materializedPostFlagsPreserveAllSamples() throws Exception {
+        Product source = new Product("post", "post", 3, 2);
+        int[] expected = {0, 16, 32, 64, 128, 256};
+        source.addBand(S2IdepixCloudShadowOp.BAND_NAME_CLOUD_SHADOW, ProductData.TYPE_INT32);
+        source.getBand(S2IdepixCloudShadowOp.BAND_NAME_CLOUD_SHADOW)
+                .setRasterData(ProductData.createInstance(expected));
+
+        Product materialized = S2IdepixCloudShadowOp.materializeCloudShadowPostFlags(source);
+
+        assertEquals(3, materialized.getSceneRasterWidth());
+        assertEquals(2, materialized.getSceneRasterHeight());
+        assertArrayEquals(expected, materialized.getBand(S2IdepixCloudShadowOp.BAND_NAME_CLOUD_SHADOW)
+                .readPixels(0, 0, 3, 2, new int[expected.length]));
+    }
+
 }

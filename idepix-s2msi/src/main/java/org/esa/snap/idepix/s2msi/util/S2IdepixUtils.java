@@ -96,7 +96,7 @@ public class S2IdepixUtils {
         double deltaLatInMeters = (geoPos1.lat - geoPos2.lat) / (height-1) / 180.0 * 6367500 * Math.PI;
         double deltaLonInMeters = (geoPos1.lon - geoPos2.lon) / (height-1) / 180.0 * 6367500 * Math.PI * Math.cos((geoPos1.lat + geoPos2.lat) / 2 / 180 * Math.PI);
         int resolution = (int) Math.round(Math.sqrt(deltaLatInMeters * deltaLatInMeters + deltaLonInMeters * deltaLonInMeters));
-        SystemUtils.LOG.info("Determined resolution as " + resolution + " m");
+        SystemUtils.LOG.fine("Determined resolution as " + resolution + " m");
         return resolution;
     }
 

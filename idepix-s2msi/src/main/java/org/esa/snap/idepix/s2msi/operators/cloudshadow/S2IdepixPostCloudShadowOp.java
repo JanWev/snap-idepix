@@ -456,7 +456,7 @@ public class S2IdepixPostCloudShadowOp extends Operator {
     @Override
     public void dispose() {
         if (PROFILE) {
-            getLogger().info(String.format(
+            getLogger().fine(String.format(
                     "IdePix S2 cloud-shadow post profile: tiles=%d, geometry=%.3fs, preparation=%.3fs, " +
                             "components=%.3fs, potentialShadow=%.3fs, clustering=%.3fs, gapFinder=%.3fs, " +
                             "output=%.3fs, total=%.3fs, localMatches=%d, locallyPromotedPixels=%d",
@@ -486,7 +486,7 @@ public class S2IdepixPostCloudShadowOp extends Operator {
         if (PROFILE) {
             int completed = profileTiles.incrementAndGet();
             if (completed % PROFILE_INTERVAL == 0) {
-                getLogger().info(String.format(
+                getLogger().fine(String.format(
                         "IdePix S2 cloud-shadow post progress: completedTiles=%d, lastTile=%s, geometry=%.3fs, " +
                                 "preparation=%.3fs, components=%.3fs, potentialShadow=%.3fs, clustering=%.3fs, " +
                                 "gapFinder=%.3fs, output=%.3fs, total=%.3fs",

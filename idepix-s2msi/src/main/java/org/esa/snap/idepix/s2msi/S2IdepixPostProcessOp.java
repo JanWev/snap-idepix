@@ -12,6 +12,7 @@ import org.esa.snap.core.gpf.annotations.OperatorMetadata;
 import org.esa.snap.core.gpf.annotations.Parameter;
 import org.esa.snap.core.gpf.annotations.SourceProduct;
 import org.esa.snap.core.util.ProductUtils;
+import org.esa.snap.core.util.SystemUtils;
 import org.esa.snap.idepix.s2msi.operators.cloudshadow.S2IdepixCloudShadowOp;
 import org.esa.snap.idepix.s2msi.operators.cloudshadow.S2IdepixPreCloudShadowOp;
 import org.esa.snap.idepix.s2msi.operators.mountainshadow.S2IdepixMountainShadowOp;
@@ -20,6 +21,8 @@ import org.esa.snap.idepix.s2msi.util.S2IdepixUtils;
 import java.awt.Rectangle;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.LongAdder;
 
 import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_CLASSIF_FLAGS;
 import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_CLOUD;
@@ -44,6 +47,16 @@ import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_POTENTIAL_
         copyright = "(c) 2016 by Brockmann Consult",
         description = "Refines the Sentinel-2 MSI pixel classification.")
 public class S2IdepixPostProcessOp extends Operator {
+
+    private static final boolean PROFILE = Boolean.getBoolean("snap.idepix.s2msi.cloudshadow.profile");
+    private static final int PROFILE_INTERVAL = Math.max(1,
+            Integer.getInteger("snap.idepix.s2msi.cloudshadow.profile.interval", 10));
+
+    private final AtomicInteger profileCloudShadowTiles = new AtomicInteger();
+    private final LongAdder profileCloudShadowSourceNanos = new LongAdder();
+    private final LongAdder profileCloudShadowDilationNanos = new LongAdder();
+    private final LongAdder profileCloudShadowIntegrationNanos = new LongAdder();
+    private final LongAdder profileCloudShadowTotalNanos = new LongAdder();
 
     @SourceProduct(alias = "l1c")
     private Product l1cProduct;
@@ -108,6 +121,7 @@ public class S2IdepixPostProcessOp extends Operator {
 
     @Override
     public void dispose() {
+        logCloudShadowProfile("final");
         if (cloudBufferFlagBand != null) {
             cloudBufferFlagBand.dispose();
             cloudBufferFlagBand = null;
@@ -222,16 +236,22 @@ public class S2IdepixPostProcessOp extends Operator {
             }
         }
         if (computeCloudShadow) {
+            final long cloudShadowStart = profileStart();
             Band band = cloudShadowProduct.getBand(S2IdepixCloudShadowOp.BAND_NAME_CLOUD_SHADOW);
             final Rectangle sourceRectangle = CloudShadowDilation.extend(targetRectangle, cloudShadowDilationRadius,
                     band.getRasterWidth(), band.getRasterHeight());
+            final long sourceStart = profileStart();
             final Tile flagTile = getSourceTile(band, sourceRectangle);
+            profileAdd(profileCloudShadowSourceNanos, sourceStart);
             int clusteredCloudShadowFlag = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_CLOUD_SHADOW); //clustering algorithm
             int cloudBufferFlag = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_CLOUD_BUFFER);
             int potentialShadowFlag = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_POTENTIAL_CLOUD_SHADOW);
             int recommendedCloudShadow = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_RECOMMENDED_CLOUD_SHADOW);
+            final long dilationStart = profileStart();
             final boolean[] dilatedCloudShadow = dilateCloudShadow(flagTile, sourceRectangle, targetRectangle,
                     recommendedCloudShadow);
+            profileAdd(profileCloudShadowDilationNanos, dilationStart);
+            final long integrationStart = profileStart();
             for (int y = targetRectangle.y; y < targetRectangle.y + targetRectangle.height; y++) {
                 checkForCancellation();
                 for (int x = targetRectangle.x; x < targetRectangle.x + targetRectangle.width; x++) {
@@ -254,7 +274,38 @@ public class S2IdepixPostProcessOp extends Operator {
                     }
                 }
             }
+            profileAdd(profileCloudShadowIntegrationNanos, integrationStart);
+            profileAdd(profileCloudShadowTotalNanos, cloudShadowStart);
+            logCloudShadowProfile(null);
         }
+    }
+
+    private static long profileStart() {
+        return PROFILE ? System.nanoTime() : 0L;
+    }
+
+    private static void profileAdd(LongAdder accumulator, long startNanos) {
+        if (PROFILE) {
+            accumulator.add(System.nanoTime() - startNanos);
+        }
+    }
+
+    private void logCloudShadowProfile(String reason) {
+        if (!PROFILE) {
+            return;
+        }
+        final int completed = reason == null ? profileCloudShadowTiles.incrementAndGet() : profileCloudShadowTiles.get();
+        if (completed == 0 || (reason == null && completed % PROFILE_INTERVAL != 0)) {
+            return;
+        }
+        final String suffix = reason == null ? "" : " " + reason;
+        SystemUtils.LOG.fine(String.format("S2 cloud-shadow outer profile%s: tiles=%d, source=%.3fs, dilation=%.3fs, " +
+                        "integration=%.3fs, total=%.3fs",
+                suffix, completed,
+                profileCloudShadowSourceNanos.doubleValue() / 1.0e9,
+                profileCloudShadowDilationNanos.doubleValue() / 1.0e9,
+                profileCloudShadowIntegrationNanos.doubleValue() / 1.0e9,
+                profileCloudShadowTotalNanos.doubleValue() / 1.0e9));
     }
 
     private boolean[] dilateCloudShadow(Tile flagTile, Rectangle sourceRectangle, Rectangle targetRectangle,

@@ -7,6 +7,9 @@ import org.esa.snap.core.datamodel.Product;
 import org.esa.snap.core.datamodel.ProductData;
 import org.esa.snap.core.datamodel.RasterDataNode;
 import org.esa.snap.core.datamodel.StxFactory;
+import org.esa.snap.core.datamodel.TiePointGrid;
+import org.esa.snap.core.dataop.barithm.BandArithmetic;
+import org.esa.snap.core.jexp.ParseException;
 import org.esa.snap.core.gpf.GPF;
 import org.esa.snap.core.gpf.Operator;
 import org.esa.snap.core.gpf.OperatorException;
@@ -52,6 +55,7 @@ import java.util.logging.Logger;
 public class S2IdepixCloudShadowOp extends Operator {
 
     private static final Logger LOGGER = SystemUtils.LOG;
+    private static final boolean PROFILE = Boolean.getBoolean("snap.idepix.s2msi.cloudshadow.profile");
 
     @SourceProduct(description = "The original input product")
     private Product l1cProduct;
@@ -135,13 +139,17 @@ public class S2IdepixCloudShadowOp extends Operator {
 
         Product classificationProduct = internalSourceProducts[0];
         final Product s2BandsProduct = internalSourceProducts[1];
+        final long geometryRetrievalStart = profileStart();
         float sunZenithMean = getGeometryMean(s2BandsProduct, S2IdepixConstants.SUN_ZENITH_BAND_NAME);
         float sunAzimuthMean = getGeometryMean(s2BandsProduct, S2IdepixConstants.SUN_AZIMUTH_BAND_NAME);
         float viewZenithMean = getGeometryMean(s2BandsProduct, S2IdepixConstants.VIEW_ZENITH_BAND_NAME);
         float viewAzimuthMean = getGeometryMean(s2BandsProduct, S2IdepixConstants.VIEW_AZIMUTH_BAND_NAME);
+        logProfileDuration("geometry-mean retrieval", geometryRetrievalStart);
         sunAzimuthMean = convertToApparentSunAzimuth(sunAzimuthMean, viewZenithMean, viewAzimuthMean);
 
-        final Product preClassificationProduct = materializeCloudShadowClassificationProduct(classificationProduct);
+        final long classificationMaterializationStart = profileStart();
+        Product preClassificationProduct = materializeCloudShadowClassificationProduct(classificationProduct);
+        logProfileDuration("classification-flag materialization", classificationMaterializationStart);
 
         HashMap<String, Product> preInput = new HashMap<>();
         preInput.put("s2ClassifProduct", preClassificationProduct);
@@ -161,7 +169,8 @@ public class S2IdepixCloudShadowOp extends Operator {
                 (S2IdepixPreCloudShadowOp) GPF.getDefaultInstance().createOperator(operatorAlias, preParams, preInput, null);
 
         //trigger computation of all tiles
-        LOGGER.info("Executing Cloud Shadow Preprocessing");
+        LOGGER.fine("Executing Cloud Shadow Preprocessing");
+        final long preprocessingExecutionStart = profileStart();
         if (tileCache instanceof SunTileCache) {
             ((SunTileCache) tileCache).enableDiagnostics();
             ((SunTileCache) tileCache).addObserver(observer);
@@ -171,7 +180,8 @@ public class S2IdepixCloudShadowOp extends Operator {
         if (tileCache instanceof SunTileCache) {
             ((SunTileCache) tileCache).deleteObserver(observer);
         }
-        LOGGER.info("Executed Cloud Shadow Preprocessing");
+        logProfileDuration("preprocessing executor", preprocessingExecutionStart);
+        LOGGER.fine("Executed Cloud Shadow Preprocessing");
         cloudShadowPreProcessingOperator.logProfile();
 
         NCloudOverLand = cloudShadowPreProcessingOperator.getNCloudOverLandPerTile();
@@ -189,7 +199,9 @@ public class S2IdepixCloudShadowOp extends Operator {
 
 
         HashMap<String, Product> postInput = new HashMap<>();
-        postInput.put("s2ClassifProduct", classificationProduct);
+        // The postprocessor consumes only pixel_classif_flags. Reuse the exact 60 m flags already
+        // materialized for preprocessing instead of reopening the lazy resampled classification branch.
+        postInput.put("s2ClassifProduct", preClassificationProduct);
         postInput.put("s2BandsProduct", s2BandsProduct);
         //put in here the input products that are required by the post-processing operator
         Map<String, Object> postParams = new HashMap<>();
@@ -207,6 +219,11 @@ public class S2IdepixCloudShadowOp extends Operator {
         //
         //Generation of all cloud shadow flags
         Product postProduct = GPF.createProduct("Idepix.S2.CloudShadow.Postprocess", postParams, postInput);
+        // Retain only the compact 60 m result, preventing repeated evaluation during output resampling.
+        LOGGER.fine("Materializing cloud-shadow postprocessing flags");
+        final long postFlagMaterializationStart = profileStart();
+        postProduct = materializeCloudShadowPostFlags(postProduct);
+        logProfileDuration("post-shadow-flag materialization", postFlagMaterializationStart);
 
         setTargetProduct(prepareTargetProduct(sourceResolution, postProduct));
     }
@@ -218,9 +235,21 @@ public class S2IdepixCloudShadowOp extends Operator {
      * tiles so that upstream classification can run concurrently without overlap.
      */
     static Product materializeCloudShadowClassificationProduct(Product sourceProduct) {
-        final Band sourceBand = sourceProduct.getBand("pixel_classif_flags");
+        return materializeIntFlagBandProduct(sourceProduct, "pixel_classif_flags", "cloud_shadow_flags");
+    }
+
+    static Product materializeCloudShadowPostFlags(Product sourceProduct) {
+        return materializeIntFlagBandProduct(sourceProduct, BAND_NAME_CLOUD_SHADOW, "cloud_shadow_post_flags");
+    }
+
+
+    private static Product materializeIntFlagBandProduct(Product sourceProduct, String bandName, String nameSuffix) {
+        final Band sourceBand = sourceProduct.getBand(bandName);
         if (sourceBand == null) {
-            throw new OperatorException("Missing cloud-shadow classification band 'pixel_classif_flags'.");
+            throw new OperatorException("Missing cloud-shadow flag band '" + bandName + "'.");
+        }
+        if (sourceBand.getDataType() != ProductData.TYPE_INT32) {
+            throw new OperatorException("Cloud-shadow flag band '" + bandName + "' must be INT32.");
         }
 
         final int width = sourceProduct.getSceneRasterWidth();
@@ -247,7 +276,7 @@ public class S2IdepixCloudShadowOp extends Operator {
                         try {
                             readFlagTile(sourceBand, sourceX, sourceY, readWidth, readHeight, width, samples);
                         } catch (IOException e) {
-                            throw new OperatorException("Failed to read cloud-shadow classification flags.", e);
+                            throw new OperatorException("Failed to read cloud-shadow flag band '" + bandName + "'.", e);
                         }
                     }));
                 }
@@ -257,14 +286,14 @@ public class S2IdepixCloudShadowOp extends Operator {
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            throw new OperatorException("Interrupted while materializing cloud-shadow classification flags.", e);
+            throw new OperatorException("Interrupted while materializing cloud-shadow flag band '" + bandName + "'.", e);
         } catch (ExecutionException e) {
-            throw new OperatorException("Failed to materialize cloud-shadow classification flags.", e.getCause());
+            throw new OperatorException("Failed to materialize cloud-shadow flag band '" + bandName + "'.", e.getCause());
         } finally {
             executor.shutdownNow();
         }
 
-        final Product materializedProduct = new Product(sourceProduct.getName() + "_cloud_shadow_flags",
+        final Product materializedProduct = new Product(sourceProduct.getName() + "_" + nameSuffix,
                 sourceProduct.getProductType(), width, height);
         ProductUtils.copyGeoCoding(sourceProduct, materializedProduct);
         final Band materializedBand = materializedProduct.addBand(sourceBand.getName(), sourceBand.getDataType());
@@ -279,6 +308,17 @@ public class S2IdepixCloudShadowOp extends Operator {
         for (int row = 0; row < readHeight; row++) {
             System.arraycopy(tileSamples, row * readWidth, targetSamples,
                     (sourceY + row) * targetWidth + sourceX, readWidth);
+        }
+    }
+
+    private static long profileStart() {
+        return PROFILE ? System.nanoTime() : 0L;
+    }
+
+    private static void logProfileDuration(String stage, long startNanos) {
+        if (PROFILE) {
+            LOGGER.fine(String.format("S2 cloud-shadow setup profile: %s=%.3fs", stage,
+                    (System.nanoTime() - startNanos) / 1.0e9));
         }
     }
 
@@ -320,9 +360,66 @@ public class S2IdepixCloudShadowOp extends Operator {
 
         // Keep shadow detection tied to the classification delivered at the input resolution. Reclassifying
         // resampled reflectances here is expensive and can produce a different cloud population.
-        final Product resampledClassifProduct = resampleForCloudShadow(s2ClassifProduct);
-        final Product resampledBandsProduct = resampleForCloudShadow(s2BandsProduct);
+        final Product resampledClassifProduct = resampleForCloudShadow(
+                createCloudShadowResamplingSource(s2ClassifProduct, l1cProduct, "pixel_classif_flags"));
+        final Product resampledBandsProduct = resampleForCloudShadow(
+                createCloudShadowResamplingSource(s2BandsProduct, l1cProduct, "B8A", "B3",
+                        S2IdepixConstants.ELEVATION_BAND_NAME,
+                        S2IdepixConstants.SUN_ZENITH_BAND_NAME, S2IdepixConstants.SUN_AZIMUTH_BAND_NAME,
+                        S2IdepixConstants.VIEW_ZENITH_BAND_NAME, S2IdepixConstants.VIEW_AZIMUTH_BAND_NAME));
         return new Product[]{resampledClassifProduct, resampledBandsProduct};
+    }
+
+    /** A lazy internal view containing only required bands and their valid-pixel dependencies. */
+    static Product createCloudShadowResamplingSource(Product source, Product original, String... bandNames) {
+        Product view = new Product(source.getName() + "_shadow_source", source.getProductType(),
+                source.getSceneRasterWidth(), source.getSceneRasterHeight());
+        ProductUtils.copyGeoCoding(source, view);
+        view.setPreferredTileSize(source.getPreferredTileSize());
+        view.setStartTime(source.getStartTime());
+        view.setEndTime(source.getEndTime());
+        for (String name : bandNames) {
+            Band band = source.getBand(name);
+            if (band == null) {
+                throw new OperatorException("Missing cloud-shadow source band '" + name + "'.");
+            }
+            copyResamplingRaster(band, source, original, view);
+        }
+        return view;
+    }
+
+    private static void copyResamplingRaster(RasterDataNode raster, Product source, Product original, Product view) {
+        if (view.getRasterDataNode(raster.getName()) != null) {
+            return; // Also breaks self references and cycles in validity expressions.
+        }
+        if (raster instanceof Band) {
+            ProductUtils.copyBand(raster.getName(), raster.getProduct(), view, true);
+        } else if (raster instanceof TiePointGrid) {
+            view.addTiePointGrid(((TiePointGrid) raster).cloneTiePointGrid());
+        } else {
+            throw new OperatorException("Unsupported cloud-shadow validity raster '" + raster.getName() + "'.");
+        }
+        String expression = raster.getValidPixelExpression();
+        if (expression == null || expression.trim().isEmpty()) {
+            return;
+        }
+        RasterDataNode[] references;
+        try {
+            references = BandArithmetic.getRefRasters(expression, raster.getProduct());
+        } catch (ParseException incompleteIntermediateProduct) {
+            // Recent S2 readers attach validity expressions referencing quality bands which the
+            // classifier does not carry forward. Resolve them against the untouched L1C product.
+            try {
+                references = BandArithmetic.getRefRasters(expression, original);
+            } catch (ParseException missingOriginalDependency) {
+                throw new OperatorException("Cannot resolve validity dependencies for cloud-shadow band '" +
+                        raster.getName() + "': " + expression, missingOriginalDependency);
+            }
+        }
+        for (RasterDataNode reference : references) {
+            RasterDataNode preferred = source.getRasterDataNode(reference.getName());
+            copyResamplingRaster(preferred != null ? preferred : reference, source, original, view);
+        }
     }
 
     private Product resampleForCloudShadow(Product sourceProduct) {

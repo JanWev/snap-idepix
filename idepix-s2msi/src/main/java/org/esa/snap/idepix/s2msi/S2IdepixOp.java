@@ -51,12 +51,6 @@ public class S2IdepixOp extends Operator {
     @Parameter(defaultValue = "false", label = " Compute cloud shadow")
     private boolean computeCloudShadow = false;
 
-    @Parameter(defaultValue = "1", valueSet = {"1", "2", "3"},
-            label = " Internal tile-size multiplier",
-            description = "Multiplier for IdePix's 610 pixel internal preferred tile size. " +
-                    "Higher values reduce tile boundaries but increase per-tile memory use.")
-    private int internalTileSizeMultiplier = 1;
-
     @Parameter(defaultValue = "true", label = " Use per-cloud shadow matching",
             description = "Search locally around the scene-wide cloud-shadow offset for each connected cloud.")
     private boolean usePerCloudShadowMatching = true;
@@ -95,8 +89,9 @@ public class S2IdepixOp extends Operator {
         if (!inputProductIsValid) {
             throw new OperatorException(S2IdepixConstants.INPUT_INCONSISTENCY_ERROR_MESSAGE);
         }
-        final int internalTileSize = 610 * internalTileSizeMultiplier;
-        sourceProduct.setPreferredTileSize(internalTileSize, internalTileSize);
+        S2IdepixPerformanceAdvice.log(S2IdepixUtils.determineResolution(sourceProduct),
+                sourceProduct.getSceneRasterWidth(), sourceProduct.getSceneRasterHeight(), computeCloudShadow);
+        sourceProduct.setPreferredTileSize(610, 610);
         if (S2IdepixUtils.isValidSentinel2(sourceProduct)) {
             processSentinel2();
         }

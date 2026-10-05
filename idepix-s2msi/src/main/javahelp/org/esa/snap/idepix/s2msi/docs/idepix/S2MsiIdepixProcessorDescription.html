@@ -137,13 +137,6 @@ For product descriptions and file naming conventions see the Sentinel-2 MSI Prod
 </p>
 
 <p class="i1">
-    <b>Internal tile-size multiplier: </b><br>
-    Experimental performance setting. Multiplies IdePix's historical 610-pixel internal preferred
-    tile size by 1, 2, or 3. Larger tiles reduce tile boundaries and overlap in cloud-shadow
-    processing, but increase peak memory per concurrent tile. The default value is 1.
-</p>
-
-<p class="i1">
     <b>Compute a cloud buffer: </b><br>
     Whether to add an additional safety buffer around clouds. The buffer is written as the
     <code>IDEPIX_CLOUD_BUFFER</code> flag on otherwise clear pixels.
@@ -195,6 +188,13 @@ For product descriptions and file naming conventions see the Sentinel-2 MSI Prod
     </li>
 </ul>
 <br>
+
+<h3>Performance advice</h3>
+<p>IdePix logs the effective tile-cache, maximum Java heap and thread settings at startup, with
+non-blocking advice when settings may limit processing performance. For instructions on GPT
+per-run flags, Desktop preferences, <code>gpt.vmoptions</code> and <code>snap.conf</code>, see
+<a href="S2MsiIdepixCommandLine.html#performance">Performance settings</a>. The advice never changes
+global settings automatically; example values must be adapted to available memory and concurrent jobs.</p>
 
 <h3>The Processing Result</h3>
 The IdePix classification result is written into the target product as a flag band named 'pixel_classif_flags'.

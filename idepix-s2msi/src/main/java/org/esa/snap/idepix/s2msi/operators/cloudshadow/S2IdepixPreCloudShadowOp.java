@@ -244,7 +244,7 @@ public class S2IdepixPreCloudShadowOp extends Operator {
 
     void logProfile() {
         if (PROFILE && profileLogged.compareAndSet(false, true)) {
-            getLogger().info(String.format(
+            getLogger().fine(String.format(
                     "IdePix S2 cloud-shadow pre profile: tiles=%d, geometry=%.3fs, sourceReads=%.3fs (flags=%.3fs, B8A=%.3fs, B3=%.3fs), maskPreparation=%.3fs, " +
                             "bulkShift=%.3fs, total=%.3fs",
                     profileTiles.get(), seconds(profileGeometryNanos), seconds(profileSourceReadNanos),
@@ -271,7 +271,7 @@ public class S2IdepixPreCloudShadowOp extends Operator {
         if (PROFILE) {
             int completed = profileTiles.incrementAndGet();
             if (completed % PROFILE_INTERVAL == 0) {
-                getLogger().info(String.format(
+                getLogger().fine(String.format(
                         "IdePix S2 cloud-shadow pre progress: completedTiles=%d, lastTile=%s, geometry=%.3fs, " +
                                 "sourceReads=%.3fs (flags=%.3fs, B8A=%.3fs, B3=%.3fs), maskPreparation=%.3fs, bulkShift=%.3fs, total=%.3fs",
                         completed, targetRectangle, seconds(profileGeometryNanos),
