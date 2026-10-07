@@ -109,8 +109,8 @@ public class S2IdepixCloudShadowOp extends Operator {
             description = " Threshold CL_THRESH")
     private double clThresh;
 
-    @Parameter(description = "The digital elevation model.", defaultValue = "SRTM 3Sec", label = "Digital Elevation Model")
-    private String demName = "SRTM 3Sec";
+    @Parameter(description = "The digital elevation model.", defaultValue = "Copernicus 30m Global DEM", label = "Digital Elevation Model")
+    private String demName = "Copernicus 30m Global DEM";
 
     public final static String BAND_NAME_CLOUD_SHADOW = "FlagBand";
 

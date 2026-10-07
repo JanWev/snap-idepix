@@ -1,5 +1,5 @@
-SNAP IdePix Sentinel-2 MSI cloud-shadow improvements for SNAP 14
-=================================================================
+SNAP IdePix Sentinel-2 MSI shadow improvements for SNAP 14
+===========================================================
 
 Purpose
 -------
@@ -13,17 +13,39 @@ Implementation identity
 Earlier evaluated branch: codex/s2-shadow-final-14
 Earlier evaluated commit: 5166b520  Finalize materialized cloud shadow input
 Final branch:     codex/s2-shadow-final-14-ready
-Finalization:     2026-10-05; based on the tested clean candidate, with quiet logging/offline Help.
+Finalization:     2026-10-07; based on the tested clean candidate, with quiet logging/offline Help.
 Base revision:    SNAP 14.x / SNAP_release_14.0.0 lineage
-Final NBM:        idepix-s2msi/target/nbm/idepix-s2msi-14.0.0.nbm
+Candidate NBM:    idepix-s2msi/target/nbm/idepix-s2msi-14.0.1-SNAPSHOT.nbm
 
 The work was deliberately performed on a local branch. No pull request was created and the NBM
 is not an official SNAP release.
 
+Release-note candidate (for maintainer review)
+----------------------------------------------
+Use or adapt the following bullets only after maintainer review and final version assignment:
+
+  - Improved Sentinel-2 MSI cloud-shadow detection by reusing the input-resolution IdePix cloud
+    classification and preparing the established 60 m shadow grid with mean resampling for
+    continuous data and FlagOr resampling for flags.
+  - Added local per-cloud shadow matching and resolution-aware diamond-shaped cloud-buffer and
+    final cloud-shadow dilation.
+  - Improved S2 cloud-shadow processing performance by materializing compact intermediate flag
+    products, avoiding repeated upstream classification during overlapping shadow-path reads.
+  - Replaced the S2 mountain-shadow result with a directional terrain cast-shadow calculation
+    using a 5 km surrounding-DEM margin.
+  - Changed the default S2 IdePix elevation model to Copernicus 30m Global DEM; other installed
+    DEMs, including SRTM 3Sec, remain selectable.
+  - Simplified public output by retaining the final cloud-shadow and mountain-shadow flags while
+    keeping intermediate potential/clustered cloud-shadow masks internal.
+  - Expanded offline Help with the S2 MSI algorithm description and practical tile-cache/thread
+    performance guidance for GPT and SNAP Desktop.
+
 Scope
 -----
-The changes concern the S2 MSI cloud-shadow pathway. Core cloud classification, terrain-shadow
-detection, and the externally visible default of `computeCloudShadow=false` are unchanged.
+The changes concern the S2 MSI cloud-shadow and mountain-shadow pathways. Core cloud
+classification and the externally visible default of `computeCloudShadow=false` are unchanged.
+The default DEM is now `Copernicus 30m Global DEM`; `SRTM 3Sec` and other installed DEMs remain
+available as explicit user choices.
 
 The official SNAP 14 module and the improved module both retain the lifecycle-safe cloud-shadow
 execution required to avoid the incomplete-shadow-tile problem observed after SNAP 12. The
@@ -95,6 +117,31 @@ shadow pixels in cloud-gap regions where spectral clustering cannot provide an o
 experiment to make this optional found fewer commissions but also omitted correct shadows; it was
 therefore not retained as a user-facing option.
 
+6. Development-only cloud-shadow flags are no longer public
+
+`IDEPIX_POTENTIAL_SHADOW` and `IDEPIX_CLUSTERED_CLOUD_SHADOW` remain internal workflow masks. They
+are no longer copied into the public `pixel_classif_flags` band, flag coding, or the SNAP mask
+list. The public `IDEPIX_CLOUD_SHADOW` flag remains the final, user-facing cloud-shadow result.
+
+Mountain-shadow changes
+-----------------------
+The former S2 mountain-shadow result was based on local terrain illumination/slope behaviour. The
+final implementation instead uses a terrain cast-shadow calculation at the input product grid
+(10, 20, or 60 m). For each terrain scanline in the solar direction, it maintains the maximum
+up-sun terrain elevation angle; a pixel is terrain-shadowed when higher terrain blocks the direct
+solar ray. Fractional upstream sampling is used to avoid directional striping artefacts.
+
+The elevation raster is expanded with a fixed 5 km surrounding-DEM margin before the calculation.
+This permits terrain outside the Sentinel-2 scene footprint to cast shadows into the scene. Solar
+azimuth and zenith use the scene-centre geometry, which was tested against local 3x3 geometry and
+retained because the local variant gave only minor visual differences at additional cost. The final
+`IDEPIX_MOUNTAIN_SHADOW` flag represents this terrain cast-shadow result.
+
+The earlier projected/legacy cast-shadow experiment and the slope-only runtime path were evaluated
+for comparison but are intentionally disconnected from the public IdePix operator and service
+registration. They remain source-history material only, not selectable processor modes. The final
+method has no experimental algorithm selector or diagnostic shadow flags.
+
 Deliberately not included
 -------------------------
 The following experiments were evaluated but rejected from the final NBM because they did not
@@ -157,6 +204,11 @@ Main changed source areas
   - S2IdepixPerformanceAdvice and S2IdepixOp: effective-settings summary and non-blocking advice.
   - Cloud-shadow setup/pre/post/outer profiles, FFT helpers and resolution reporting: routine
     diagnostic messages use FINE logging; genuine errors/warnings and SNAP progress remain visible.
+  - CastMountainShadow and S2IdepixCastMountainShadowOp: native-grid directional terrain cast
+    shadow with a fixed 5 km DEM margin; legacy/slope methods no longer form part of the public
+    IdePix mountain-shadow execution.
+  - S2IdepixOp, S2IdepixPostProcessOp and operator descriptors: Copernicus 30m Global DEM is the
+    default DEM consistently for the GUI, GPT and nested shadow operators.
   - Operator help/command-line help and unit tests: parameter documentation and regression tests.
 
 Benchmark protocol
@@ -333,3 +385,7 @@ Recommended review points
   4. Re-run the benchmark on a maintained SNAP test host with warm DEM cache and repeated runs;
      include output-quality evaluation against a labelled shadow reference set.
   5. Keep the existing incomplete-tile regression scene (T01KHT) in any migration validation.
+  6. Review the terrain-envelope cast-shadow definition and fixed 5 km DEM margin against a
+     representative mountain reference set, including high terrain casting across lower terrain.
+  7. Confirm that changing the default DEM to Copernicus 30m Global DEM is appropriate for the
+     supported SNAP installations and document DEM-download/network behaviour where relevant.

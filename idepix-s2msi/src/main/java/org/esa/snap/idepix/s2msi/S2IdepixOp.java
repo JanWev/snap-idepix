@@ -71,8 +71,8 @@ public class S2IdepixOp extends Operator {
             description = " The Manhattan radius of the diamond-shaped safety buffer around a cloudy pixel.")
     private int cloudBufferWidth;
 
-    @Parameter(description = "The digital elevation model.", defaultValue = "SRTM 3Sec", label = "Digital Elevation Model")
-    private String demName = "SRTM 3Sec";
+    @Parameter(description = "The digital elevation model.", defaultValue = "Copernicus 30m Global DEM", label = "Digital Elevation Model")
+    private String demName = "Copernicus 30m Global DEM";
 
 
     @SourceProduct(alias = "l1cProduct",
@@ -149,6 +149,7 @@ public class S2IdepixOp extends Operator {
     private Product createS2ClassificationProduct(Map<String, Product> inputProducts) {
         Map<String, Object> classificationParameter = new HashMap<>(10);
         classificationParameter.put("copyFeatureValues", copyFeatureValues);
+        classificationParameter.put("copyToaReflectances", copyToaReflectances);
 
         return GPF.createProduct(OperatorSpi.getOperatorAlias(S2IdepixClassificationOp.class),
                                  classificationParameter, inputProducts);

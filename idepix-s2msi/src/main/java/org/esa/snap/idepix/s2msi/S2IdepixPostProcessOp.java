@@ -15,7 +15,8 @@ import org.esa.snap.core.util.ProductUtils;
 import org.esa.snap.core.util.SystemUtils;
 import org.esa.snap.idepix.s2msi.operators.cloudshadow.S2IdepixCloudShadowOp;
 import org.esa.snap.idepix.s2msi.operators.cloudshadow.S2IdepixPreCloudShadowOp;
-import org.esa.snap.idepix.s2msi.operators.mountainshadow.S2IdepixMountainShadowOp;
+import org.esa.snap.idepix.s2msi.operators.mountainshadow.S2IdepixCastMountainShadowOp;
+import org.esa.snap.idepix.s2msi.util.S2IdepixConstants;
 import org.esa.snap.idepix.s2msi.util.S2IdepixUtils;
 
 import java.awt.Rectangle;
@@ -28,10 +29,8 @@ import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_CLASSIF_FL
 import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_CLOUD;
 import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_CLOUD_BUFFER;
 import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_CLOUD_SHADOW;
-import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_CLUSTERED_CLOUD_SHADOW;
 import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_INVALID;
 import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_MOUNTAIN_SHADOW;
-import static org.esa.snap.idepix.s2msi.util.S2IdepixConstants.IDEPIX_POTENTIAL_SHADOW;
 
 /**
  * Operator used to consolidate cloud flag for Sentinel-2:
@@ -109,8 +108,8 @@ public class S2IdepixPostProcessOp extends Operator {
             description = " Threshold CL_THRESH")
     private double clThresh;
 
-    @Parameter(description = "The digital elevation model.", defaultValue = "SRTM 3Sec", label = "Digital Elevation Model")
-    private String demName = "SRTM 3Sec";
+    @Parameter(description = "The digital elevation model.", defaultValue = "Copernicus 30m Global DEM", label = "Digital Elevation Model")
+    private String demName = "Copernicus 30m Global DEM";
 
     private Band cloudBufferFlagBand;
     private Band mountainShadowFlagBand;
@@ -126,10 +125,8 @@ public class S2IdepixPostProcessOp extends Operator {
             cloudBufferFlagBand.dispose();
             cloudBufferFlagBand = null;
         }
-        if (mountainShadowFlagBand != null) {
-            mountainShadowFlagBand.dispose();
-            mountainShadowFlagBand = null;
-        }
+        disposeBand(mountainShadowFlagBand);
+        mountainShadowFlagBand = null;
         if (cloudShadowOp != null) {
             cloudShadowOp.dispose();
             cloudShadowOp = null;
@@ -148,10 +145,13 @@ public class S2IdepixPostProcessOp extends Operator {
         }
 
         if (computeMountainShadow) {
-            final Product mountainShadowProduct = GPF.createProduct(
-                    OperatorSpi.getOperatorAlias(S2IdepixMountainShadowOp.class), GPF.NO_PARAMS, s2ClassifProduct);
-            mountainShadowFlagBand = mountainShadowProduct.getBand(
-                    S2IdepixMountainShadowOp.MOUNTAIN_SHADOW_FLAG_BAND_NAME);
+            Map<String, Object> mountainShadowParameters = new HashMap<>();
+            mountainShadowParameters.put("demName", demName);
+            Product castShadowProduct = GPF.createProduct(
+                    OperatorSpi.getOperatorAlias(S2IdepixCastMountainShadowOp.class), mountainShadowParameters,
+                    s2ClassifProduct);
+            mountainShadowFlagBand = castShadowProduct.getBand(
+                    S2IdepixCastMountainShadowOp.MOUNTAIN_SHADOW_FLAG_BAND_NAME);
         }
 
         if (computeCloudShadow) {
@@ -226,11 +226,13 @@ public class S2IdepixPostProcessOp extends Operator {
         }
 
         if (computeMountainShadow) {
-            final Tile mountainShadowFlagTile = getSourceTile(mountainShadowFlagBand, targetRectangle);
+            final Tile mountainShadowFlagTile = mountainShadowFlagBand == null ? null :
+                    getSourceTile(mountainShadowFlagBand, targetRectangle);
             for (int y = targetRectangle.y; y < targetRectangle.y + targetRectangle.height; y++) {
                 checkForCancellation();
                 for (int x = targetRectangle.x; x < targetRectangle.x + targetRectangle.width; x++) {
-                    final boolean mountainShadow = mountainShadowFlagTile.getSampleInt(x, y) > 0;
+                    final boolean mountainShadow = mountainShadowFlagTile != null &&
+                            mountainShadowFlagTile.getSampleInt(x, y) > 0;
                     targetTile.setSample(x, y, IDEPIX_MOUNTAIN_SHADOW, mountainShadow);
                 }
             }
@@ -243,9 +245,7 @@ public class S2IdepixPostProcessOp extends Operator {
             final long sourceStart = profileStart();
             final Tile flagTile = getSourceTile(band, sourceRectangle);
             profileAdd(profileCloudShadowSourceNanos, sourceStart);
-            int clusteredCloudShadowFlag = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_CLOUD_SHADOW); //clustering algorithm
             int cloudBufferFlag = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_CLOUD_BUFFER);
-            int potentialShadowFlag = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_POTENTIAL_CLOUD_SHADOW);
             int recommendedCloudShadow = (int) Math.pow(2, S2IdepixPreCloudShadowOp.F_RECOMMENDED_CLOUD_SHADOW);
             final long dilationStart = profileStart();
             final boolean[] dilatedCloudShadow = dilateCloudShadow(flagTile, sourceRectangle, targetRectangle,
@@ -266,17 +266,17 @@ public class S2IdepixPostProcessOp extends Operator {
                     if (hasFlag(flagValue, cloudBufferFlag)) {
                         targetTile.setSample(x, y, IDEPIX_CLOUD_BUFFER, true);
                     }
-                    if (hasFlag(flagValue, potentialShadowFlag)) {
-                        targetTile.setSample(x, y, IDEPIX_POTENTIAL_SHADOW, true);
-                    }
-                    if (hasFlag(flagValue, clusteredCloudShadowFlag)) {
-                        targetTile.setSample(x, y, IDEPIX_CLUSTERED_CLOUD_SHADOW, true);
-                    }
                 }
             }
             profileAdd(profileCloudShadowIntegrationNanos, integrationStart);
             profileAdd(profileCloudShadowTotalNanos, cloudShadowStart);
             logCloudShadowProfile(null);
+        }
+    }
+
+    private static void disposeBand(Band band) {
+        if (band != null) {
+            band.dispose();
         }
     }
 
