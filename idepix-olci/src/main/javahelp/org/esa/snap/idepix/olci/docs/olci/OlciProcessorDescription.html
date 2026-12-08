@@ -131,9 +131,13 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 <p class="i1">
     <b>Use spectral cloud shadow matching</b><br>
     This experimental option is disabled by default and applies when cloud shadow computation is enabled.
-    A geometrically projected shadow must be at least 15% darker than the local median top-of-atmosphere
-    reflectance, using Oa17 over land and Oa06 over water. The median requires at least eight valid,
-    clear pixels of the same surface type in a square ring three to five pixels from the candidate.
+    The algorithm compares the top-of-atmosphere reflectance of a geometrically projected shadow
+    with a reference, using Oa17 over land and Oa06 over water. The candidate must be at least 15%
+    darker than the median in a square ring three to five pixels away. A broad shadow can cover this
+    entire ring. The algorithm also accepts candidates at least 10% darker than the median in a wider
+    ring sampled at four-pixel intervals from 16 to 32 pixels away. It skips this wider test if the candidate is more
+    than 5% brighter than the local median. Each ring requires at least eight valid, clear samples
+    of the same surface type.
     The spectral mode excludes coastline and snow or ice pixels and uses only pixels that pass both
     tests. To compare the two modes in GPT, set <code>-PuseSpectralCloudShadowMatching=true</code>
     for the spectral run.

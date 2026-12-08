@@ -89,6 +89,7 @@ public class IdepixOlciPostProcessOp extends Operator {
     private GeoCoding geoCoding;
 
     private RectangleExtender rectExtender;
+    private RectangleExtender spectralRectExtender;
 
     @Override
     public void initialize() throws OperatorException {
@@ -134,6 +135,7 @@ public class IdepixOlciPostProcessOp extends Operator {
                     IdepixOlciMountainShadowOp.MOUNTAIN_SHADOW_FLAG_BAND_NAME);
         }
 
+        Rectangle sceneBounds = new Rectangle(l1bProduct.getSceneRasterWidth(), l1bProduct.getSceneRasterHeight());
         if (computeCloudShadow) {
             ctpBand = ctpProduct.getBand("ctp");
             if (useSpectralCloudShadowMatching) {
@@ -143,13 +145,14 @@ public class IdepixOlciPostProcessOp extends Operator {
                 }
                 greenReflectanceBand = reflectanceProduct.getBand("Oa06_reflectance");
                 nirReflectanceBand = reflectanceProduct.getBand("Oa17_reflectance");
+                int radius = IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS;
+                spectralRectExtender = new RectangleExtender(sceneBounds, radius, radius);
             }
         }
 
         int cloudShadowExtent = l1bProduct.getName().contains("FR____") ? 64 : 16;
         int extent = computeCloudShadow ? cloudShadowExtent : computeCloudBuffer ? cloudBufferWidth : 0;
-        rectExtender = new RectangleExtender(new Rectangle(l1bProduct.getSceneRasterWidth(),
-                l1bProduct.getSceneRasterHeight()), extent, extent);
+        rectExtender = new RectangleExtender(sceneBounds, extent, extent);
 
         ProductUtils.copyBand(IdepixConstants.CLASSIF_BAND_NAME, olciCloudProduct, postProcessedCloudProduct, false);
         setTargetProduct(postProcessedCloudProduct);
@@ -218,12 +221,11 @@ public class IdepixOlciPostProcessOp extends Operator {
                     temperatureProfileTPGTiles,
                     altTile);
             IdepixOlciCloudShadowMatcher matcher = null;
-            if (useSpectralCloudShadowMatching) {
-                Rectangle reflectanceRectangle = new Rectangle(targetRectangle);
-                reflectanceRectangle.grow(IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS,
-                        IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS);
-                reflectanceRectangle = reflectanceRectangle.intersection(srcRectangle);
-                matcher = new IdepixOlciCloudShadowMatcher(sourceFlagTile,
+            if (spectralRectExtender != null) {
+                Rectangle reflectanceRectangle = spectralRectExtender.extend(targetRectangle);
+                Tile referenceFlags = srcRectangle.contains(reflectanceRectangle)
+                        ? sourceFlagTile : getSourceTile(origCloudFlagBand, reflectanceRectangle);
+                matcher = new IdepixOlciCloudShadowMatcher(referenceFlags,
                         getSourceTile(greenReflectanceBand, reflectanceRectangle),
                         getSourceTile(nirReflectanceBand, reflectanceRectangle));
             }

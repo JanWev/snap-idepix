@@ -18,7 +18,7 @@ import static org.junit.Assert.assertTrue;
 
 public class IdepixOlciCloudShadowMatcherTest {
 
-    private static final int SIZE = 11;
+    private static final int SIZE = 81;
     private static final int CENTER = SIZE / 2;
     private static final int LAND = 1 << IdepixConstants.IDEPIX_LAND;
     private Tile flags;
@@ -76,6 +76,44 @@ public class IdepixOlciCloudShadowMatcherTest {
         flags.setSample(CENTER, CENTER, 0);
         green.setSample(CENTER, CENTER, 0.07f);
         assertFalse(matcher.matches(CENTER, CENTER));
+    }
+
+    @Test
+    public void detectsInteriorOfBroadLandShadowWhenLocalReferencesAreAlsoDark() {
+        int x = CENTER - 1;
+        darkenLandPatch(x);
+
+        assertTrue(matcher.matches(x, CENTER));
+    }
+
+    @Test
+    public void rejectsLocallyBrightPixelInsideBroadDarkArea() {
+        int x = CENTER - 1;
+        darkenLandPatch(x);
+        nir.setSample(x, CENTER, 0.23f);
+
+        assertFalse(matcher.matches(x, CENTER));
+    }
+
+    @Test
+    public void rejectsWideContrastWhenMostReferencesAreAsDark() {
+        int x = CENTER - 1;
+        darkenLandPatch(x);
+        for (int y = 0; y < CENTER + 16; y++) {
+            for (int column = 0; column < CENTER; column++) {
+                nir.setSample(column, y, 0.2f);
+            }
+        }
+
+        assertFalse(matcher.matches(x, CENTER));
+    }
+
+    private void darkenLandPatch(int x) {
+        for (int y = CENTER - 10; y <= CENTER + 10; y++) {
+            for (int column = x - 10; column <= x; column++) {
+                nir.setSample(column, y, 0.2f);
+            }
+        }
     }
 
     private static Tile createTile(String name, int bufferType, int productType) {
