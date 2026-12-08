@@ -178,9 +178,6 @@ public class IdepixOlciPostProcessOp extends Operator {
         rectExtender = new RectangleExtender(sceneBounds, extent, extent);
 
         ProductUtils.copyBand(IdepixConstants.CLASSIF_BAND_NAME, olciCloudProduct, postProcessedCloudProduct, false);
-        if (growthSteps > 0) {
-            IdepixOlciUtils.addCloudShadowGrowthMask(postProcessedCloudProduct);
-        }
         setTargetProduct(postProcessedCloudProduct);
     }
 

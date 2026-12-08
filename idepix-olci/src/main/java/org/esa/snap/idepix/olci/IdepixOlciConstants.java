@@ -19,8 +19,6 @@ public class IdepixOlciConstants {
 
     public static final int IDEPIX_MOUNTAIN_SHADOW = IdepixConstants.NUM_DEFAULT_FLAGS;  // first non-default flag
     static final String IDEPIX_MOUNTAIN_SHADOW_DESCR_TEXT = "Pixel is affected by a mountain/hill shadow";
-    static final int IDEPIX_CLOUD_SHADOW_GROWTH = IDEPIX_MOUNTAIN_SHADOW + 1;
-    static final String CLOUD_SHADOW_GROWTH_FLAG_NAME = "IDEPIX_CLOUD_SHADOW_GROWTH";
 
     public static final String OLCI_ALTITUDE_BAND_NAME = "altitude";
     public static final String OLCI_LATITUDE_BAND_NAME = "latitude";

@@ -120,7 +120,7 @@ public class IdepixOlciOp extends BasisOp {
 
     @Parameter(defaultValue = "false",
             label = "Grow cloud shadows into dark patches",
-            description = "Experimental. Write the added pixels as a separate mask. Requires cloud shadow computation, "
+            description = "Experimental. Include the added pixels in the cloud shadow mask. Requires cloud shadow computation, "
                     + "spectral cloud shadow matching and OLCI-specific shadow bands.")
     private boolean growCloudShadowPatches;
 
@@ -242,9 +242,6 @@ public class IdepixOlciOp extends BasisOp {
         targetProduct.setEndTime(idepixProduct.getEndTime());
 
         IdepixOlciUtils.setupOlciClassifBitmask(targetProduct);
-        if (growCloudShadowPatches) {
-            IdepixOlciUtils.addCloudShadowGrowthMask(targetProduct);
-        }
 
         if (outputRadiance) {
             IdepixIO.addRadianceBands(l1bProductToProcess, targetProduct, radianceBandsToCopy);

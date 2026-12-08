@@ -21,7 +21,6 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.simplify.DouglasPeuckerSimplifier;
 
-import java.awt.Color;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
@@ -82,17 +81,6 @@ class IdepixOlciUtils {
                 "pixel_classif_flags.IDEPIX_MOUNTAIN_SHADOW",
                 IdepixFlagCoding.getRandomColour(r), 0.5f);
         classifProduct.getMaskGroup().add(index, mask);
-    }
-
-    static void addCloudShadowGrowthMask(Product product) {
-        String flagName = IdepixOlciConstants.CLOUD_SHADOW_GROWTH_FLAG_NAME;
-        String description = "Dark patch pixels added by seeded cloud shadow growth";
-        String band = IdepixConstants.CLASSIF_BAND_NAME;
-        product.getFlagCodingGroup().get(band).addFlag(flagName,
-                1 << IdepixOlciConstants.IDEPIX_CLOUD_SHADOW_GROWTH, description);
-        product.getMaskGroup().add(Mask.BandMathsType.create(flagName, description,
-                product.getSceneRasterWidth(), product.getSceneRasterHeight(),
-                band + "." + flagName, Color.MAGENTA, 0.5f));
     }
 
     static void addOlciRadiance2ReflectanceBands(Product rad2reflProduct, Product targetProduct, String[] reflBandsToCopy) {

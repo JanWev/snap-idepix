@@ -143,11 +143,9 @@ class IdepixOlciCloudShadowFronts {
             for (int x = output.x; x < output.x + output.width; x++) {
                 int ix = x - candidates.x;
                 int iy = y - candidates.y;
-                if (shadows != null ? shadows[iy][ix] : isSpectralShadow(candidates, state, matcher, ix, iy)) {
+                boolean shadow = shadows != null ? shadows[iy][ix] : isSpectralShadow(candidates, state, matcher, ix, iy);
+                if (shadow || (growth != null && growth[iy][ix] > 1)) {
                     setCloudShadow(target, x, y);
-                }
-                if (growth != null && growth[iy][ix] > 1) {
-                    target.setSample(x, y, IdepixOlciConstants.IDEPIX_CLOUD_SHADOW_GROWTH, true);
                 }
             }
         }
