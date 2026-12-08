@@ -15,6 +15,8 @@ import java.awt.image.Raster;
 
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
+import static org.esa.snap.idepix.olci.IdepixOlciCloudShadowFronts.GEOMETRIC_CANDIDATE;
+import static org.esa.snap.idepix.olci.IdepixOlciCloudShadowFronts.SPECTRAL_MATCH;
 
 public class IdepixOlciCloudShadowMatcherTest {
 
@@ -106,6 +108,21 @@ public class IdepixOlciCloudShadowMatcherTest {
         }
 
         assertFalse(matcher.matches(x, CENTER));
+    }
+
+    @Test
+    public void fillsOnlyContinuousGapsBetweenSimilarSpectralMatches() {
+        int x = CENTER - 5;
+        Rectangle bounds = new Rectangle(x - 2, CENTER, 5, 1);
+        byte[][] state = {{SPECTRAL_MATCH, GEOMETRIC_CANDIDATE, GEOMETRIC_CANDIDATE,
+                GEOMETRIC_CANDIDATE, SPECTRAL_MATCH}};
+
+        assertTrue(IdepixOlciCloudShadowFronts.fillsSpectralGap(x, CENTER, bounds, state, matcher));
+        nir.setSample(x + 1, CENTER, 0.4f);
+        assertFalse(IdepixOlciCloudShadowFronts.fillsSpectralGap(x, CENTER, bounds, state, matcher));
+        nir.setSample(x + 1, CENTER, 0.3f);
+        state[0][3] = 0;
+        assertFalse(IdepixOlciCloudShadowFronts.fillsSpectralGap(x, CENTER, bounds, state, matcher));
     }
 
     private void darkenLandPatch(int x) {

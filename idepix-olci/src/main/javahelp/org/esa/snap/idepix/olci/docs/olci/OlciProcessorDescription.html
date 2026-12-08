@@ -138,8 +138,13 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
     ring sampled at four-pixel intervals from 16 to 32 pixels away. It skips this wider test if the candidate is more
     than 5% brighter than the local median. Each ring requires at least eight valid, clear samples
     of the same surface type.
-    The spectral mode excludes coastline and snow or ice pixels and uses only pixels that pass both
-    tests. To compare the two modes in GPT, set <code>-PuseSpectralCloudShadowMatching=true</code>
+    The projection uses the local solar and viewing angles to calculate the direction and length
+    of the displacement. For each casting pixel it searches a height interval ending 300 m above
+    the estimated cloud top. The interval extends below the top by 30% of its height above ground,
+    bounded to 600–1,500 m and clipped at ground level. Small gaps may be filled within the
+    projected area when spectrally similar matched pixels bracket the gap within four pixels on
+    each side. The spectral mode excludes coastline and snow or ice pixels.
+    To compare the two modes in GPT, set <code>-PuseSpectralCloudShadowMatching=true</code>
     for the spectral run.
 </p>
 

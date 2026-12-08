@@ -90,6 +90,8 @@ public class IdepixOlciPostProcessOp extends Operator {
 
     private RectangleExtender rectExtender;
     private RectangleExtender spectralRectExtender;
+    private RectangleExtender spectralCandidateExtender;
+    private int spectralSearchRadius;
 
     @Override
     public void initialize() throws OperatorException {
@@ -145,12 +147,18 @@ public class IdepixOlciPostProcessOp extends Operator {
                 }
                 greenReflectanceBand = reflectanceProduct.getBand("Oa06_reflectance");
                 nirReflectanceBand = reflectanceProduct.getBand("Oa17_reflectance");
-                int radius = IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS;
+                int gapRadius = IdepixOlciCloudShadowFronts.GAP_RADIUS;
+                int radius = IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS + gapRadius;
+                spectralCandidateExtender = new RectangleExtender(sceneBounds, gapRadius, gapRadius);
                 spectralRectExtender = new RectangleExtender(sceneBounds, radius, radius);
+                spectralSearchRadius = IdepixOlciUtils.isReducedResolution(l1bProduct) ? 32 : 128;
             }
         }
 
         int cloudShadowExtent = l1bProduct.getName().contains("FR____") ? 64 : 16;
+        if (spectralSearchRadius > 0) {
+            cloudShadowExtent = spectralSearchRadius + IdepixOlciCloudShadowFronts.GAP_RADIUS;
+        }
         int extent = computeCloudShadow ? cloudShadowExtent : computeCloudBuffer ? cloudBufferWidth : 0;
         rectExtender = new RectangleExtender(sceneBounds, extent, extent);
 
@@ -204,7 +212,9 @@ public class IdepixOlciPostProcessOp extends Operator {
             Tile oaaTile = getSourceTile(oaaTPG, srcRectangle);
             Tile ctpTile = getSourceTile(ctpBand, srcRectangle);
             Tile slpTile = getSourceTile(slpTPG, srcRectangle);
-            Tile altTile = getSourceTile(altBand, targetRectangle);
+            Rectangle candidateRectangle = spectralCandidateExtender == null
+                    ? targetRectangle : spectralCandidateExtender.extend(targetRectangle);
+            Tile altTile = getSourceTile(altBand, candidateRectangle);
 
             Tile[] temperatureProfileTPGTiles = new Tile[temperatureProfileTPGs.length];
             for (int i = 0; i < temperatureProfileTPGTiles.length; i++) {
@@ -220,16 +230,17 @@ public class IdepixOlciPostProcessOp extends Operator {
                     ctpTile, slpTile,
                     temperatureProfileTPGTiles,
                     altTile);
-            IdepixOlciCloudShadowMatcher matcher = null;
             if (spectralRectExtender != null) {
                 Rectangle reflectanceRectangle = spectralRectExtender.extend(targetRectangle);
                 Tile referenceFlags = srcRectangle.contains(reflectanceRectangle)
                         ? sourceFlagTile : getSourceTile(origCloudFlagBand, reflectanceRectangle);
-                matcher = new IdepixOlciCloudShadowMatcher(referenceFlags,
+                IdepixOlciCloudShadowMatcher matcher = new IdepixOlciCloudShadowMatcher(referenceFlags,
                         getSourceTile(greenReflectanceBand, reflectanceRectangle),
                         getSourceTile(nirReflectanceBand, reflectanceRectangle));
+                cloudShadowFronts.computeSpectralCloudShadow(sourceFlagTile, targetTile, matcher, spectralSearchRadius);
+            } else {
+                cloudShadowFronts.computeCloudShadow(sourceFlagTile, targetTile);
             }
-            cloudShadowFronts.computeCloudShadow(sourceFlagTile, targetTile, matcher);
         }
 
         if (computeMountainShadow) {

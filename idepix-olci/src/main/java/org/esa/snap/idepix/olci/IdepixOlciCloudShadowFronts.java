@@ -39,6 +39,11 @@ import java.util.List;
  */
 class IdepixOlciCloudShadowFronts {
 
+    static final int GAP_RADIUS = 4;
+    static final byte GEOMETRIC_CANDIDATE = 1;
+    static final byte SPECTRAL_MATCH = 2;
+    private static final int[][] GAP_AXES = {{1, 0}, {0, 1}, {1, 1}, {1, -1}};
+
     private final GeoCoding geoCoding;
 
     private final Tile szaTile;
@@ -67,28 +72,21 @@ class IdepixOlciCloudShadowFronts {
         this.altTile = altTile;
     }
 
-    void computeCloudShadow(Tile sourceFlagTile, Tile targetTile, IdepixOlciCloudShadowMatcher matcher) {
+    void computeCloudShadow(Tile sourceFlagTile, Tile targetTile) {
         final Rectangle targetRectangle = targetTile.getRectangle();
         final int h = targetRectangle.height;
         final int w = targetRectangle.width;
         final int x0 = targetRectangle.x;
         final int y0 = targetRectangle.y;
-        boolean[][] isCloudShadow = matcher == null ? new boolean[w][h] : null;
+        boolean[][] isCloudShadow = new boolean[w][h];
         for (int y = y0; y < y0 + h; y++) {
             for (int x = x0; x < x0 + w; x++) {
                 if (isCloudFree(sourceFlagTile, x, y) && isNotInvalid(sourceFlagTile, x, y)
-                        && getCloudShadow(sourceFlagTile, targetTile, x, y)
-                        && (matcher == null || matcher.matches(x, y))) {
+                        && getCloudShadow(sourceFlagTile, targetTile, x, y, 0)) {
                     setCloudShadow(targetTile, x, y);
-                    if (isCloudShadow != null) {
-                        isCloudShadow[x - x0][y - y0] = true;
-                    }
+                    isCloudShadow[x - x0][y - y0] = true;
                 }
             }
-        }
-        // Gap filling and dilation would flag pixels without a geometry and reflectance match.
-        if (isCloudShadow == null) {
-            return;
         }
         // first 'post-correction': fill gaps surrounded by other cloud or cloud shadow pixels
         for (int y = targetRectangle.y; y < targetRectangle.y + targetRectangle.height; y++) {
@@ -112,6 +110,59 @@ class IdepixOlciCloudShadowFronts {
                 }
             }
         }
+    }
+
+    void computeSpectralCloudShadow(Tile sourceFlags, Tile target, IdepixOlciCloudShadowMatcher matcher,
+                                    int searchRadius) {
+        Rectangle candidates = altTile.getRectangle();
+        byte[][] state = new byte[candidates.height][candidates.width];
+        for (int iy = 0; iy < candidates.height; iy++) {
+            int y = candidates.y + iy;
+            for (int ix = 0; ix < candidates.width; ix++) {
+                int x = candidates.x + ix;
+                if (matcher.isEligible(x, y) && getCloudShadow(sourceFlags, target, x, y, searchRadius)) {
+                    state[iy][ix] = matcher.matches(x, y) ? SPECTRAL_MATCH : GEOMETRIC_CANDIDATE;
+                }
+            }
+        }
+        Rectangle output = target.getRectangle();
+        for (int y = output.y; y < output.y + output.height; y++) {
+            for (int x = output.x; x < output.x + output.width; x++) {
+                int ix = x - candidates.x;
+                int iy = y - candidates.y;
+                if (state[iy][ix] == SPECTRAL_MATCH || (state[iy][ix] == GEOMETRIC_CANDIDATE
+                        && fillsSpectralGap(x, y, candidates, state, matcher))) {
+                    setCloudShadow(target, x, y);
+                }
+            }
+        }
+    }
+
+    static boolean fillsSpectralGap(int x, int y, Rectangle bounds, byte[][] state,
+                                    IdepixOlciCloudShadowMatcher matcher) {
+        for (int[] axis : GAP_AXES) {
+            if (hasMatchingAnchor(x, y, axis[0], axis[1], bounds, state, matcher)
+                    && hasMatchingAnchor(x, y, -axis[0], -axis[1], bounds, state, matcher)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean hasMatchingAnchor(int x, int y, int dx, int dy, Rectangle bounds, byte[][] state,
+                                              IdepixOlciCloudShadowMatcher matcher) {
+        for (int distance = 1; distance <= GAP_RADIUS; distance++) {
+            int nx = x + distance * dx;
+            int ny = y + distance * dy;
+            if (!bounds.contains(nx, ny) || state[ny - bounds.y][nx - bounds.x] == 0
+                    || !matcher.isSimilarSurface(x, y, nx, ny)) {
+                return false;
+            }
+            if (state[ny - bounds.y][nx - bounds.x] == SPECTRAL_MATCH) {
+                return true;
+            }
+        }
+        return false;
     }
 
     ///////////////////// end of public ///////////////////////////////////////////////////////
@@ -182,7 +233,7 @@ class IdepixOlciCloudShadowFronts {
         }
     }
 
-    private boolean getCloudShadow(Tile sourceFlagTile, Tile targetTile, int x, int y) {
+    private boolean getCloudShadow(Tile sourceFlagTile, Tile targetTile, int x, int y, int searchRadius) {
 
         final Rectangle sourceRectangle = sourceFlagTile.getRectangle();
         final double sza = szaTile.getSampleDouble(x, y);
@@ -199,22 +250,33 @@ class IdepixOlciCloudShadowFronts {
 
         PixelPos pixelPos = new PixelPos(x + 0.5f, y + 0.5f);
 
-        double tanSza = Math.tan(Math.toRadians(90.0 - sza));
+        double heightPerMetre;
+        double azimuth;
+        if (searchRadius > 0) {
+            if (!(sza >= 0 && sza < 90 && oza >= 0 && oza < 90) || !Double.isFinite(alt)) {
+                return false;
+            }
+            IdepixOlciCloudShadowGeometry geometry = IdepixOlciCloudShadowGeometry.fromAngles(sza, saa, oza, oaa);
+            double distancePerMetre = geometry.distancePerMetre();
+            if (!(distancePerMetre > 1e-6 && Double.isFinite(distancePerMetre))) {
+                return false;
+            }
+            heightPerMetre = 1.0 / distancePerMetre;
+            azimuth = geometry.azimuth();
+        } else {
+            heightPerMetre = Math.tan(Math.toRadians(90.0 - sza));
+            azimuth = Math.toRadians(IdepixOlciUtils.computeApparentSaa(sza, saa, oza, oaa));
+        }
         final double cloudHeightMax = 12_000;
-        final double cloudDistanceMax = cloudHeightMax / tanSza;
-
-        final double saaApparent = IdepixOlciUtils.computeApparentSaa(sza, saa, oza, oaa);
-        final double saaRadApparent = Math.toRadians(saaApparent);
-
-
-        final double azimuthAngleInRadiance = saaRadApparent + Math.PI;
+        final double cloudDistanceMax = cloudHeightMax / heightPerMetre;
+        final double azimuthAngleInRadiance = azimuth + Math.PI;
         final GeoPos geoPos = geoCoding.getGeoPos(pixelPos, null);
         GeoPos endGeoPoint = CloudShadowFronts.lineWithAngle(geoPos, cloudDistanceMax, azimuthAngleInRadiance);
         PixelPos endPixPoint = geoCoding.getPixelPos(endGeoPoint, null);
         int endPointX;
         int endPointY;
         if (!endPixPoint.isValid()) {
-            double cloudDistanceMin = 300.0 / tanSza;
+            double cloudDistanceMin = 300.0 / heightPerMetre;
             double i = 1.0;
             double cloudDistancePath = cloudDistanceMax;
             while (!endPixPoint.isValid() && cloudDistancePath > 2.0 * cloudDistanceMin) {
@@ -229,8 +291,8 @@ class IdepixOlciCloudShadowFronts {
             }
         }
 
-        endPointX = (int) Math.round(endPixPoint.x);
-        endPointY = (int) Math.round(endPixPoint.y);
+        endPointX = searchRadius > 0 ? (int) Math.floor(endPixPoint.x) : (int) Math.round(endPixPoint.x);
+        endPointY = searchRadius > 0 ? (int) Math.floor(endPixPoint.y) : (int) Math.round(endPixPoint.y);
 
         List<PixelPos> pathPixels = Bresenham.getPathPixels(x, y, endPointX, endPointY, sourceRectangle);
 
@@ -241,19 +303,27 @@ class IdepixOlciCloudShadowFronts {
 
             final int xCurrent = (int) pathPixel.getX();
             final int yCurrent = (int) pathPixel.getY();
+            if (searchRadius > 0 && Math.max(Math.abs(xCurrent - x), Math.abs(yCurrent - y)) > searchRadius) {
+                break;
+            }
 
             if (sourceRectangle.contains(xCurrent, yCurrent)) {
                 if (isCloudForShadow(sourceFlagTile, targetTile, xCurrent, yCurrent)) {
                     pixelPos.setLocation(xCurrent + 0.5f, yCurrent + 0.5f);
                     geoCoding.getGeoPos(pixelPos, geoPosCurrent);
-                    final double cloudSearchHeight = (IdepixUtils.computeDistanceOnEarth(geoPos, geoPosCurrent) * tanSza) + alt;
+                    final double cloudSearchHeight = IdepixUtils.computeDistanceOnEarth(geoPos, geoPosCurrent)
+                            * heightPerMetre + alt;
                     final float ctp = ctpTile.getSampleFloat(xCurrent, yCurrent);
                     final float slp = slpTile.getSampleFloat(xCurrent, yCurrent);
                     for (int i = 0; i < temperature.length; i++) {
                         temperature[i] = temperatureProfileTPGTiles[i].getSampleDouble(xCurrent, yCurrent);
                     }
                     final float cloudHeight = (float) IdepixOlciUtils.getRefinedHeightFromCtp(ctp, slp, temperature);
-                    if (cloudSearchHeight <= cloudHeight + 300) {
+                    if (searchRadius > 0) {
+                        if (IdepixOlciCloudShadowGeometry.matchesHeight(cloudSearchHeight, cloudHeight, alt)) {
+                            return true;
+                        }
+                    } else if (cloudSearchHeight <= cloudHeight + 300) {
                         // cloud thickness should also be at least 300m (OD, 2012/08/02)
                         float cloudBase = cloudHeight - 300.0f;
                         // cloud base should be at least at 300m
