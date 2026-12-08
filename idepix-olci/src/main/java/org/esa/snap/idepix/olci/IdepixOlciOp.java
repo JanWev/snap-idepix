@@ -112,6 +112,12 @@ public class IdepixOlciOp extends BasisOp {
                     + "pixels of the same surface type. Applies only when cloud shadow computation is enabled.")
     private boolean useSpectralCloudShadowMatching;
 
+    @Parameter(defaultValue = "false",
+            label = "Use OLCI-specific shadow bands",
+            description = "Experimental. Use Oa01 over water and combine red-edge and near-infrared evidence "
+                    + "over land. Requires spectral cloud shadow matching.")
+    private boolean useOlciSpecificShadowBands;
+
     @Parameter(description = "Path to alternative tensorflow neuronal net directory for CTP retrieval " +
             "Use this to replace the standard neuronal net 'nn_training_20190131_I7x30x30x30xO1'.",
             label = "Path to alternative NN for CTP retrieval")
@@ -319,6 +325,7 @@ public class IdepixOlciOp extends BasisOp {
         params.put("cloudBufferWidth", cloudBufferWidth);
         params.put("computeCloudShadow", computeCloudShadow);
         params.put("useSpectralCloudShadowMatching", useSpectralCloudShadowMatching);
+        params.put("useOlciSpecificShadowBands", useOlciSpecificShadowBands);
         params.put("computeMountainShadow", computeMountainShadow);
         params.put("mntShadowExtent", mntShadowExtent);
 

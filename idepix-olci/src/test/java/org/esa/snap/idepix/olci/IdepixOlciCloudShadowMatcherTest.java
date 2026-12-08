@@ -26,19 +26,30 @@ public class IdepixOlciCloudShadowMatcherTest {
     private Tile flags;
     private Tile green;
     private Tile nir;
+    private Tile violet;
+    private Tile red;
+    private Tile redEdge;
     private IdepixOlciCloudShadowMatcher matcher;
+    private IdepixOlciCloudShadowMatcher olciMatcher;
 
     @Before
     public void setUp() {
         flags = createTile("flags", DataBuffer.TYPE_INT, ProductData.TYPE_INT32);
         green = createTile("green", DataBuffer.TYPE_FLOAT, ProductData.TYPE_FLOAT32);
         nir = createTile("nir", DataBuffer.TYPE_FLOAT, ProductData.TYPE_FLOAT32);
-        matcher = new IdepixOlciCloudShadowMatcher(flags, green, nir);
+        violet = createTile("violet", DataBuffer.TYPE_FLOAT, ProductData.TYPE_FLOAT32);
+        red = createTile("red", DataBuffer.TYPE_FLOAT, ProductData.TYPE_FLOAT32);
+        redEdge = createTile("red edge", DataBuffer.TYPE_FLOAT, ProductData.TYPE_FLOAT32);
+        matcher = new IdepixOlciCloudShadowMatcher(flags, green, nir, null, null);
+        olciMatcher = new IdepixOlciCloudShadowMatcher(flags, violet, nir, red, redEdge);
         for (int y = 0; y < SIZE; y++) {
             for (int x = 0; x < SIZE; x++) {
                 flags.setSample(x, y, x < CENTER ? LAND : 0);
                 green.setSample(x, y, 0.1f);
                 nir.setSample(x, y, x < CENTER ? 0.3f : 0.01f);
+                violet.setSample(x, y, 0.15f);
+                red.setSample(x, y, 0.15f);
+                redEdge.setSample(x, y, 0.20f);
             }
         }
     }
@@ -123,6 +134,29 @@ public class IdepixOlciCloudShadowMatcherTest {
         nir.setSample(x + 1, CENTER, 0.3f);
         state[0][3] = 0;
         assertFalse(IdepixOlciCloudShadowFronts.fillsSpectralGap(x, CENTER, bounds, state, matcher));
+    }
+
+    @Test
+    public void combinesRedEdgeAndNirDarkeningAgainstSpectrallySimilarLand() {
+        int x = CENTER - 1;
+        nir.setSample(x, CENTER, 0.28f);
+        assertFalse(olciMatcher.matches(x, CENTER));
+
+        redEdge.setSample(x, CENTER, 0.16f);
+        red.setSample(x, CENTER, 0.12f);
+        assertTrue(olciMatcher.matches(x, CENTER));
+        assertFalse(matcher.matches(x, CENTER));
+
+        red.setSample(x, CENTER, 0.025f);
+        assertFalse(olciMatcher.matches(x, CENTER));
+    }
+
+    @Test
+    public void detectsSmallVioletContrastOverWaterEvenWhenGreenIsUnchanged() {
+        assertFalse(olciMatcher.matches(CENTER, CENTER));
+        violet.setSample(CENTER, CENTER, 0.145f);
+        assertTrue(olciMatcher.matches(CENTER, CENTER));
+        assertFalse(matcher.matches(CENTER, CENTER));
     }
 
     private void darkenLandPatch(int x) {

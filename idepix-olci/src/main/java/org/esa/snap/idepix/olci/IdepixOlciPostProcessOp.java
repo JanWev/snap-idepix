@@ -59,6 +59,9 @@ public class IdepixOlciPostProcessOp extends Operator {
     @Parameter(defaultValue = "false")
     private boolean useSpectralCloudShadowMatching;
 
+    @Parameter(defaultValue = "false")
+    private boolean useOlciSpecificShadowBands;
+
     @SourceProduct(alias = "l1b")
     private Product l1bProduct;
 
@@ -75,8 +78,10 @@ public class IdepixOlciPostProcessOp extends Operator {
     private Band origCloudFlagBand;
 
     private Band ctpBand;
-    private Band greenReflectanceBand;
+    private Band waterReflectanceBand;
     private Band nirReflectanceBand;
+    private Band redReflectanceBand;
+    private Band redEdgeReflectanceBand;
     private TiePointGrid szaTPG;
     private TiePointGrid saaTPG;
     private TiePointGrid ozaTPG;
@@ -141,12 +146,12 @@ public class IdepixOlciPostProcessOp extends Operator {
         if (computeCloudShadow) {
             ctpBand = ctpProduct.getBand("ctp");
             if (useSpectralCloudShadowMatching) {
-                if (reflectanceProduct == null || !reflectanceProduct.containsBand("Oa06_reflectance")
-                        || !reflectanceProduct.containsBand("Oa17_reflectance")) {
-                    throw new OperatorException("Spectral cloud shadow matching needs Oa06 and Oa17 reflectance bands.");
+                waterReflectanceBand = getShadowReflectanceBand(useOlciSpecificShadowBands ? "Oa01" : "Oa06");
+                nirReflectanceBand = getShadowReflectanceBand("Oa17");
+                if (useOlciSpecificShadowBands) {
+                    redReflectanceBand = getShadowReflectanceBand("Oa08");
+                    redEdgeReflectanceBand = getShadowReflectanceBand("Oa11");
                 }
-                greenReflectanceBand = reflectanceProduct.getBand("Oa06_reflectance");
-                nirReflectanceBand = reflectanceProduct.getBand("Oa17_reflectance");
                 int gapRadius = IdepixOlciCloudShadowFronts.GAP_RADIUS;
                 int radius = IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS + gapRadius;
                 spectralCandidateExtender = new RectangleExtender(sceneBounds, gapRadius, gapRadius);
@@ -164,6 +169,14 @@ public class IdepixOlciPostProcessOp extends Operator {
 
         ProductUtils.copyBand(IdepixConstants.CLASSIF_BAND_NAME, olciCloudProduct, postProcessedCloudProduct, false);
         setTargetProduct(postProcessedCloudProduct);
+    }
+
+    private Band getShadowReflectanceBand(String bandName) {
+        Band band = reflectanceProduct == null ? null : reflectanceProduct.getBand(bandName + "_reflectance");
+        if (band == null) {
+            throw new OperatorException("Spectral cloud shadow matching needs the " + bandName + " reflectance band.");
+        }
+        return band;
     }
 
     private void ensureBandsAreCopied(Product source, Product target, String... bandNames) {
@@ -235,8 +248,10 @@ public class IdepixOlciPostProcessOp extends Operator {
                 Tile referenceFlags = srcRectangle.contains(reflectanceRectangle)
                         ? sourceFlagTile : getSourceTile(origCloudFlagBand, reflectanceRectangle);
                 IdepixOlciCloudShadowMatcher matcher = new IdepixOlciCloudShadowMatcher(referenceFlags,
-                        getSourceTile(greenReflectanceBand, reflectanceRectangle),
-                        getSourceTile(nirReflectanceBand, reflectanceRectangle));
+                        getSourceTile(waterReflectanceBand, reflectanceRectangle),
+                        getSourceTile(nirReflectanceBand, reflectanceRectangle),
+                        useOlciSpecificShadowBands ? getSourceTile(redReflectanceBand, reflectanceRectangle) : null,
+                        useOlciSpecificShadowBands ? getSourceTile(redEdgeReflectanceBand, reflectanceRectangle) : null);
                 cloudShadowFronts.computeSpectralCloudShadow(sourceFlagTile, targetTile, matcher, spectralSearchRadius);
             } else {
                 cloudShadowFronts.computeCloudShadow(sourceFlagTile, targetTile);

@@ -149,6 +149,17 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 </p>
 
 <p class="i1">
+    <b>Use OLCI-specific shadow bands</b><br>
+    This experimental option is disabled by default and requires spectral cloud shadow matching.
+    Over water, Oa01 at 400 nm replaces Oa06 and the candidate must be at least 2% darker than its
+    reference median. Over land, Oa08 and Oa11 define a normalized red-edge index used to select
+    reference pixels with similar spectral shape. The algorithm divides the candidate's Oa11 and
+    Oa17 reflectances by their respective reference medians and averages the two ratios.
+    Both bands must darken by at least 3%, with mean darkening of at least 12% for the near ring
+    or 8% for the wide ring. In GPT, enable the option with <code>-PuseOlciSpecificShadowBands=true</code>.
+</p>
+
+<p class="i1">
     <b>Compute a cloud buffer: </b><br>
     If set, a cloud buffer of certain width is computed and added to the pixel classification. The default value is 'true'.
 </p>
