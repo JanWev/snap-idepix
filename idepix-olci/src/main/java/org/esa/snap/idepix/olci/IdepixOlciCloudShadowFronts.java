@@ -67,22 +67,28 @@ class IdepixOlciCloudShadowFronts {
         this.altTile = altTile;
     }
 
-    void computeCloudShadow(Tile sourceFlagTile, Tile targetTile) {
+    void computeCloudShadow(Tile sourceFlagTile, Tile targetTile, IdepixOlciCloudShadowMatcher matcher) {
         final Rectangle targetRectangle = targetTile.getRectangle();
         final int h = targetRectangle.height;
         final int w = targetRectangle.width;
         final int x0 = targetRectangle.x;
         final int y0 = targetRectangle.y;
-        boolean[][] isCloudShadow = new boolean[w][h];
+        boolean[][] isCloudShadow = matcher == null ? new boolean[w][h] : null;
         for (int y = y0; y < y0 + h; y++) {
             for (int x = x0; x < x0 + w; x++) {
-                if (isCloudFree(sourceFlagTile, x, y) && isNotInvalid(sourceFlagTile, x, y)) {
-                    isCloudShadow[x - x0][y - y0] = getCloudShadow(sourceFlagTile, targetTile, x, y);
-                    if (isCloudShadow[x - x0][y - y0]) {
-                        setCloudShadow(targetTile, x, y);
+                if (isCloudFree(sourceFlagTile, x, y) && isNotInvalid(sourceFlagTile, x, y)
+                        && getCloudShadow(sourceFlagTile, targetTile, x, y)
+                        && (matcher == null || matcher.matches(x, y))) {
+                    setCloudShadow(targetTile, x, y);
+                    if (isCloudShadow != null) {
+                        isCloudShadow[x - x0][y - y0] = true;
                     }
                 }
             }
+        }
+        // Gap filling and dilation would flag pixels without a geometry and reflectance match.
+        if (isCloudShadow == null) {
+            return;
         }
         // first 'post-correction': fill gaps surrounded by other cloud or cloud shadow pixels
         for (int y = targetRectangle.y; y < targetRectangle.y + targetRectangle.height; y++) {

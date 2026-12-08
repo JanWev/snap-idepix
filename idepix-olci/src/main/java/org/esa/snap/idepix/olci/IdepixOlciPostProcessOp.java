@@ -56,6 +56,9 @@ public class IdepixOlciPostProcessOp extends Operator {
             description = " Compute cloud shadow with latest 'fronts' algorithm. Requires CTP product.")
     private boolean computeCloudShadow;
 
+    @Parameter(defaultValue = "false")
+    private boolean useSpectralCloudShadowMatching;
+
     @SourceProduct(alias = "l1b")
     private Product l1bProduct;
 
@@ -66,9 +69,14 @@ public class IdepixOlciPostProcessOp extends Operator {
     description = "Must contain a band with the name 'ctp'.")
     private Product ctpProduct;
 
+    @SourceProduct(alias = "rhotoa", optional = true)
+    private Product reflectanceProduct;
+
     private Band origCloudFlagBand;
 
     private Band ctpBand;
+    private Band greenReflectanceBand;
+    private Band nirReflectanceBand;
     private TiePointGrid szaTPG;
     private TiePointGrid saaTPG;
     private TiePointGrid ozaTPG;
@@ -128,6 +136,14 @@ public class IdepixOlciPostProcessOp extends Operator {
 
         if (computeCloudShadow) {
             ctpBand = ctpProduct.getBand("ctp");
+            if (useSpectralCloudShadowMatching) {
+                if (reflectanceProduct == null || !reflectanceProduct.containsBand("Oa06_reflectance")
+                        || !reflectanceProduct.containsBand("Oa17_reflectance")) {
+                    throw new OperatorException("Spectral cloud shadow matching needs Oa06 and Oa17 reflectance bands.");
+                }
+                greenReflectanceBand = reflectanceProduct.getBand("Oa06_reflectance");
+                nirReflectanceBand = reflectanceProduct.getBand("Oa17_reflectance");
+            }
         }
 
         int cloudShadowExtent = l1bProduct.getName().contains("FR____") ? 64 : 16;
@@ -201,7 +217,17 @@ public class IdepixOlciPostProcessOp extends Operator {
                     ctpTile, slpTile,
                     temperatureProfileTPGTiles,
                     altTile);
-            cloudShadowFronts.computeCloudShadow(sourceFlagTile, targetTile);
+            IdepixOlciCloudShadowMatcher matcher = null;
+            if (useSpectralCloudShadowMatching) {
+                Rectangle reflectanceRectangle = new Rectangle(targetRectangle);
+                reflectanceRectangle.grow(IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS,
+                        IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS);
+                reflectanceRectangle = reflectanceRectangle.intersection(srcRectangle);
+                matcher = new IdepixOlciCloudShadowMatcher(sourceFlagTile,
+                        getSourceTile(greenReflectanceBand, reflectanceRectangle),
+                        getSourceTile(nirReflectanceBand, reflectanceRectangle));
+            }
+            cloudShadowFronts.computeCloudShadow(sourceFlagTile, targetTile, matcher);
         }
 
         if (computeMountainShadow) {
