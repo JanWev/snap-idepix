@@ -52,13 +52,14 @@ class IdepixOlciCloudShadowFronts {
     private final Tile oaaTile;
     private final Tile ctpTile;
     private final Tile slpTile;
+    private final Tile cthTile;
     private final Tile[] temperatureProfileTPGTiles;
     private final Tile altTile;
 
     IdepixOlciCloudShadowFronts(GeoCoding geoCoding,
                                 Tile szaTile, Tile saaTile,
                                 Tile ozaTile, Tile oaaTile,
-                                Tile ctpTile, Tile slpTile,
+                                Tile ctpTile, Tile slpTile, Tile cthTile,
                                 Tile[] temperatureProfileTPGTiles,
                                 Tile altTile) {
         this.geoCoding = geoCoding;
@@ -68,6 +69,7 @@ class IdepixOlciCloudShadowFronts {
         this.oaaTile = oaaTile;
         this.ctpTile = ctpTile;
         this.slpTile = slpTile;
+        this.cthTile = cthTile;
         this.temperatureProfileTPGTiles = temperatureProfileTPGTiles;
         this.altTile = altTile;
     }
@@ -336,12 +338,7 @@ class IdepixOlciCloudShadowFronts {
                     geoCoding.getGeoPos(pixelPos, geoPosCurrent);
                     final double cloudSearchHeight = IdepixUtils.computeDistanceOnEarth(geoPos, geoPosCurrent)
                             * heightPerMetre + alt;
-                    final float ctp = ctpTile.getSampleFloat(xCurrent, yCurrent);
-                    final float slp = slpTile.getSampleFloat(xCurrent, yCurrent);
-                    for (int i = 0; i < temperature.length; i++) {
-                        temperature[i] = temperatureProfileTPGTiles[i].getSampleDouble(xCurrent, yCurrent);
-                    }
-                    final float cloudHeight = (float) IdepixOlciUtils.getRefinedHeightFromCtp(ctp, slp, temperature);
+                    final float cloudHeight = getCloudHeight(xCurrent, yCurrent, temperature);
                     if (searchRadius > 0) {
                         if (IdepixOlciCloudShadowGeometry.matchesHeight(cloudSearchHeight, cloudHeight, alt)) {
                             return true;
@@ -359,6 +356,18 @@ class IdepixOlciCloudShadowFronts {
             }
         }
         return false;
+    }
+
+    private float getCloudHeight(int x, int y, double[] temperature) {
+        if (cthTile != null) {
+            return cthTile.getSampleFloat(x, y);
+        }
+        final float ctp = ctpTile.getSampleFloat(x, y);
+        final float slp = slpTile.getSampleFloat(x, y);
+        for (int i = 0; i < temperature.length; i++) {
+            temperature[i] = temperatureProfileTPGTiles[i].getSampleDouble(x, y);
+        }
+        return (float) IdepixOlciUtils.getRefinedHeightFromCtp(ctp, slp, temperature);
     }
 
 }

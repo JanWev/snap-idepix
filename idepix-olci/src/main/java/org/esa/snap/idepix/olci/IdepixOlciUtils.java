@@ -194,7 +194,7 @@ class IdepixOlciUtils {
         double t2;
         if (ctp >= prsLevels[prsLevels.length - 1]) {
             for (int i = 0; i < prsLevels.length - 1; i++) {
-                if (ctp > prsLevels[0] || (ctp < prsLevels[i] && ctp > prsLevels[i + 1])) {
+                if (ctp > prsLevels[0] || (ctp <= prsLevels[i] && ctp >= prsLevels[i + 1])) {
                     t1 = temperatures[i];
                     t2 = temperatures[i + 1];
                     final double ts = (t2 - t1) / (prsLevels[i + 1] - prsLevels[i]) * (ctp - prsLevels[i]) + t1;

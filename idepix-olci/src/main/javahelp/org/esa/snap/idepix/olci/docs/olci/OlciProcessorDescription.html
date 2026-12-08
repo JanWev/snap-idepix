@@ -173,6 +173,27 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 </p>
 
 <p class="i1">
+    <b>Correct CTH camera seams</b><br>
+    This experimental option is disabled by default in IdePix OLCI. It detects camera transitions
+    from the Level-1B detector indices. Where cloud continues across a transition and the Oa12
+    reflectances are similar, it estimates a height offset from nearby rows and tapers the
+    correction within 16 full-resolution pixels or four reduced-resolution pixels on each side.
+    The corrected height is used by cloud-shadow projection. Select <b>Write cloud-top height</b>
+    to export the <code>cth</code> band in metres for cloudy pixels.
+    In GPT, use <code>-PcorrectCthSeams=true -PoutputCth=true</code>.
+</p>
+
+<p class="i1">
+    <b>Derive CTH from an existing CTP export</b><br>
+    The standalone GPT operator <code>Idepix.Olci.Cth</code> accepts
+    <code>-SctpProduct=idepix.dim -Sl1bProduct=product.SEN3/xfdumanifest.xml</code>.
+    The products must be on the same raster grid. If the CTP product lacks
+    <code>pixel_classif_flags</code>, supply the aligned IdePix classification with
+    <code>-SclassificationProduct</code>. To derive raw heights for comparison, set
+    <code>-PcorrectCthSeams=false</code>. The CTP raster is used as input as saved.
+</p>
+
+<p class="i1">
     <b>Compute a cloud buffer: </b><br>
     If set, a cloud buffer of certain width is computed and added to the pixel classification. The default value is 'true'.
 </p>
