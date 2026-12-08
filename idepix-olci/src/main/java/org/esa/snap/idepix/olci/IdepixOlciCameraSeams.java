@@ -3,27 +3,40 @@ package org.esa.snap.idepix.olci;
 import java.awt.Rectangle;
 import java.util.Arrays;
 
-/** Estimates and tapers local height offsets across adjacent OLCI cameras. */
-final class IdepixOlciCthSeams {
+/** Estimates and tapers local pressure or height offsets across adjacent OLCI cameras. */
+final class IdepixOlciCameraSeams {
     private static final int DETECTORS_PER_CAMERA = 740;
     private static final int CAMERA_COUNT = 5;
     private static final double MAX_REFLECTANCE_STEP = 0.05;
-    private static final double MIN_HEIGHT_STEP = 250;
-    private static final double MAX_HEIGHT_STEP = 2200;
-    private static final double MAX_MEDIAN_DEVIATION = 500;
+    enum Quantity {
+        HEIGHT(250, 2200, 500),
+        PRESSURE(25, 220, 50);
+
+        private final double minimumStep;
+        private final double maximumStep;
+        private final double maximumMedianDeviation;
+
+        Quantity(double minimumStep, double maximumStep, double maximumMedianDeviation) {
+            this.minimumStep = minimumStep;
+            this.maximumStep = maximumStep;
+            this.maximumMedianDeviation = maximumMedianDeviation;
+        }
+    }
 
     private final int strip;
     private final int rowRadius;
     private final int boundaryDrift;
     private final int cloudSupport;
     private final int minimumPairs;
+    private final Quantity quantity;
 
-    IdepixOlciCthSeams(boolean reducedResolution) {
+    IdepixOlciCameraSeams(boolean reducedResolution, Quantity quantity) {
         strip = reducedResolution ? 4 : 16;
         rowRadius = reducedResolution ? 16 : 64;
         boundaryDrift = reducedResolution ? 2 : 6;
         cloudSupport = reducedResolution ? 1 : 2;
         minimumPairs = reducedResolution ? 4 : 8;
+        this.quantity = quantity;
     }
 
     Rectangle sourceBounds(Rectangle target, Rectangle scene) {
@@ -39,8 +52,8 @@ final class IdepixOlciCthSeams {
             for (int x = input.x + 1; x < input.x + input.width; x++) {
                 int right = camera(samples.detector(x, y));
                 if (left >= 0 && right == left + 1 && supported(input, samples, x, y, left, right)) {
-                    double west = samples.height(x - 1, y);
-                    double east = samples.height(x, y);
+                    double west = samples.value(x - 1, y);
+                    double east = samples.value(x, y);
                     if (Double.isFinite(west) && Double.isFinite(east)) {
                         seams[y - input.y][left] = new Seam(x, east - west);
                     }
@@ -103,7 +116,7 @@ final class IdepixOlciCthSeams {
                 break;
             }
             if (target.contains(x, y)) {
-                double raw = samples.height(x, y);
+                double raw = samples.value(x, y);
                 if (Double.isFinite(raw)) {
                     double weight = (1 + Math.cos(Math.PI * offset / strip)) / 2;
                     output.set(x, y, raw + 0.5 * step * weight);
@@ -112,21 +125,21 @@ final class IdepixOlciCthSeams {
         }
     }
 
-    private static double estimate(double[] values, int count, int minimumPairs) {
+    private double estimate(double[] values, int count, int minimumPairs) {
         if (count < minimumPairs) {
             return 0;
         }
         Arrays.sort(values, 0, count);
         double median = values[count / 2];
-        if (Math.abs(median) < MIN_HEIGHT_STEP) {
+        if (Math.abs(median) < quantity.minimumStep) {
             return 0;
         }
         for (int i = 0; i < count; i++) {
             values[i] = Math.abs(values[i] - median);
         }
         Arrays.sort(values, 0, count);
-        return values[count / 2] > MAX_MEDIAN_DEVIATION
-                ? 0 : Math.clamp(median, -MAX_HEIGHT_STEP, MAX_HEIGHT_STEP);
+        return values[count / 2] > quantity.maximumMedianDeviation
+                ? 0 : Math.clamp(median, -quantity.maximumStep, quantity.maximumStep);
     }
 
     private static int camera(int detector) {
@@ -138,11 +151,11 @@ final class IdepixOlciCthSeams {
         int detector(int x, int y);
         boolean cloud(int x, int y);
         double reflectance(int x, int y);
-        double height(int x, int y);
+        double value(int x, int y);
     }
 
     interface Output {
-        void set(int x, int y, double height);
+        void set(int x, int y, double value);
     }
 
     private record Seam(int x, double step) {

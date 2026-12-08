@@ -7,3 +7,4 @@ org.esa.snap.idepix.olci.IdepixOlciViewAngleInterpolationOp$Spi
 org.esa.snap.idepix.olci.IdepixOlciPostProcessOp$Spi
 org.esa.snap.idepix.olci.CtpOp$Spi
 org.esa.snap.idepix.olci.IdepixOlciCloudTopHeightOp$Spi
+org.esa.snap.idepix.olci.IdepixOlciCtpFilterOp$Spi

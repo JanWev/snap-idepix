@@ -184,6 +184,19 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 </p>
 
 <p class="i1">
+    <b>Compute experimental cirrus flag</b><br>
+    Enable with <code>-PcomputeCirrus=true</code>. Camera transitions in cloud-top pressure are
+    corrected in hPa, then a 3 × 3 median filter removes isolated speckle. Invalid pressures are
+    excluded from the median and an invalid centre pixel stays invalid. A valid pixel is flagged
+    in <code>IDEPIX_CIRRUS</code> when its filtered pressure is strictly below 490 hPa over land and
+    coastline, or below 440 hPa by default over water. Use <code>-PcirrusWaterThreshold</code>
+    in GPT to change the water cutoff.
+    This pressure-based candidate flag can include pixels outside the cloud classification.
+    With <code>-PoutputCtp=true</code>, the output includes raw <code>ctp</code> and the
+    <code>ctp_cirrus</code> band used for the threshold, both in hPa.
+</p>
+
+<p class="i1">
     <b>Derive CTH from an existing CTP export</b><br>
     The standalone GPT operator <code>Idepix.Olci.Cth</code> accepts
     <code>-SctpProduct=idepix.dim -Sl1bProduct=product.SEN3/xfdumanifest.xml</code>.

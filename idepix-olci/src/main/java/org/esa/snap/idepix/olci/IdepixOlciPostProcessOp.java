@@ -65,6 +65,9 @@ public class IdepixOlciPostProcessOp extends Operator {
     @Parameter(defaultValue = "false")
     private boolean growCloudShadowPatches;
 
+    @Parameter(defaultValue = "440")
+    private double cirrusWaterThreshold;
+
     @SourceProduct(alias = "l1b")
     private Product l1bProduct;
 
@@ -78,6 +81,9 @@ public class IdepixOlciPostProcessOp extends Operator {
     @SourceProduct(alias = "cth", optional = true)
     private Product cthProduct;
 
+    @SourceProduct(alias = "filteredCtp", optional = true)
+    private Product filteredCtpProduct;
+
     @SourceProduct(alias = "rhotoa", optional = true)
     private Product reflectanceProduct;
 
@@ -85,6 +91,7 @@ public class IdepixOlciPostProcessOp extends Operator {
 
     private Band ctpBand;
     private Band cthBand;
+    private Band filteredPressureBand;
     private Band waterReflectanceBand;
     private Band nirReflectanceBand;
     private Band redReflectanceBand;
@@ -188,6 +195,10 @@ public class IdepixOlciPostProcessOp extends Operator {
         rectExtender = new RectangleExtender(sceneBounds, extent, extent);
 
         ProductUtils.copyBand(IdepixConstants.CLASSIF_BAND_NAME, olciCloudProduct, postProcessedCloudProduct, false);
+        if (filteredCtpProduct != null) {
+            filteredPressureBand = IdepixOlciUtils.requireBand(filteredCtpProduct, IdepixOlciCtpFilterOp.FILTERED_CTP_BAND);
+            IdepixOlciUtils.addCirrusFlag(postProcessedCloudProduct, cirrusWaterThreshold);
+        }
         setTargetProduct(postProcessedCloudProduct);
     }
 
@@ -292,6 +303,21 @@ public class IdepixOlciPostProcessOp extends Operator {
                 for (int x = targetRectangle.x; x < targetRectangle.x + targetRectangle.width; x++) {
                     final boolean mountainShadow = mountainShadowFlagTile.getSampleInt(x, y) > 0;
                     targetTile.setSample(x, y, IdepixOlciConstants.IDEPIX_MOUNTAIN_SHADOW, mountainShadow);
+                }
+            }
+        }
+
+        if (filteredPressureBand != null) {
+            Tile filteredPressure = getSourceTile(filteredPressureBand, targetRectangle);
+            for (int y = targetRectangle.y; y < targetRectangle.y + targetRectangle.height; y++) {
+                checkForCancellation();
+                for (int x = targetRectangle.x; x < targetRectangle.x + targetRectangle.width; x++) {
+                    boolean landOrCoast = sourceFlagTile.getSampleBit(x, y, IdepixConstants.IDEPIX_LAND)
+                            || sourceFlagTile.getSampleBit(x, y, IdepixConstants.IDEPIX_COASTLINE);
+                    double threshold = landOrCoast ? IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA : cirrusWaterThreshold;
+                    if (IdepixOlciCtpFilterOp.isCirrus(filteredPressure.getSampleDouble(x, y), threshold)) {
+                        targetTile.setSample(x, y, IdepixOlciConstants.IDEPIX_CIRRUS, true);
+                    }
                 }
             }
         }

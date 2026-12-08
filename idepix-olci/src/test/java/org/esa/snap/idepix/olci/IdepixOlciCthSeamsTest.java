@@ -52,14 +52,14 @@ public class IdepixOlciCthSeamsTest {
 
     private static Map<Integer, Double> correctedRow(boolean reducedResolution, Rectangle target,
                                                        SyntheticSamples samples) {
-        IdepixOlciCthSeams seams = new IdepixOlciCthSeams(reducedResolution);
+        IdepixOlciCameraSeams seams = new IdepixOlciCameraSeams(reducedResolution, IdepixOlciCameraSeams.Quantity.HEIGHT);
         Map<Integer, Double> output = new HashMap<>();
         seams.correct(seams.sourceBounds(target, SCENE), target, samples, (x, y, h) -> output.put(x, h));
         return output;
     }
 
     private record SyntheticSamples(boolean crossesBoundary, boolean similarSpectra)
-            implements IdepixOlciCthSeams.Samples {
+            implements IdepixOlciCameraSeams.Samples {
         public int detector(int x, int y) {
             return x < BOUNDARY ? 1479 : 1480;
         }
@@ -72,7 +72,7 @@ public class IdepixOlciCthSeamsTest {
             return similarSpectra || x < BOUNDARY ? 0.3 : 0.4;
         }
 
-        public double height(int x, int y) {
+        public double value(int x, int y) {
             return x < BOUNDARY ? 5000 : 3400;
         }
     }

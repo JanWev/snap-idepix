@@ -5,11 +5,13 @@ import org.apache.commons.math3.fitting.PolynomialFitter;
 import eu.esa.opt.processor.rad2refl.Rad2ReflConstants;
 import eu.esa.opt.processor.rad2refl.Rad2ReflOp;
 import eu.esa.opt.processor.rad2refl.Sensor;
+import org.esa.snap.core.datamodel.Band;
 import org.esa.snap.core.datamodel.FlagCoding;
 import org.esa.snap.core.datamodel.Mask;
 import org.esa.snap.core.datamodel.Product;
 import org.esa.snap.core.datamodel.ProductData;
 import org.esa.snap.core.gpf.GPF;
+import org.esa.snap.core.gpf.OperatorException;
 import org.esa.snap.core.gpf.OperatorSpi;
 import org.esa.snap.core.util.*;
 import org.esa.snap.core.util.math.MathUtils;
@@ -21,6 +23,7 @@ import org.locationtech.jts.geom.GeometryFactory;
 import org.locationtech.jts.geom.Polygon;
 import org.locationtech.jts.simplify.DouglasPeuckerSimplifier;
 
+import java.awt.Color;
 import java.awt.geom.GeneralPath;
 import java.awt.geom.Path2D;
 import java.awt.geom.PathIterator;
@@ -83,6 +86,18 @@ class IdepixOlciUtils {
         classifProduct.getMaskGroup().add(index, mask);
     }
 
+    static void addCirrusFlag(Product product, double waterThreshold) {
+        String band = IdepixConstants.CLASSIF_BAND_NAME;
+        String flag = "IDEPIX_CIRRUS";
+        String description = "Experimental cirrus candidate with filtered CTP below "
+                + IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA + " hPa over land or "
+                + waterThreshold + " hPa over water";
+        product.getFlagCodingGroup().get(band).addFlag(flag, 1 << IdepixOlciConstants.IDEPIX_CIRRUS, description);
+        product.getMaskGroup().add(Mask.BandMathsType.create(flag, description,
+                product.getSceneRasterWidth(), product.getSceneRasterHeight(),
+                band + "." + flag, new Color(166, 88, 232), 0.5f));
+    }
+
     static void addOlciRadiance2ReflectanceBands(Product rad2reflProduct, Product targetProduct, String[] reflBandsToCopy) {
         for (int i = 1; i <= Rad2ReflConstants.OLCI_REFL_BAND_NAMES.length; i++) {
             for (String bandname : reflBandsToCopy) {
@@ -100,6 +115,30 @@ class IdepixOlciUtils {
         params.put("sensor", Sensor.OLCI);
         params.put("copyNonSpectralBands", false);
         return GPF.createProduct(OperatorSpi.getOperatorAlias(Rad2ReflOp.class), params, sourceProduct);
+    }
+
+    static void requireAlignment(Product reference, Product source, String name) {
+        if (source != reference && !reference.isCompatibleProduct(source, 1e-4f)) {
+            throw new OperatorException(name + " must be on the same raster grid as the CTP product.");
+        }
+    }
+
+    static Band requireBand(Product source, String name) {
+        Band band = source.getBand(name);
+        if (band == null) {
+            throw new OperatorException("OLCI camera seam processing requires " + name + " in " + source.getName() + ".");
+        }
+        return band;
+    }
+
+    static Band getCameraSeamReflectance(Product ctp, Product l1b, Product reflectanceProduct) {
+        Product reflectances = reflectanceProduct == null ? ctp : reflectanceProduct;
+        if (reflectanceProduct == null && !reflectances.containsBand("Oa12_reflectance")
+                && l1b.containsBand("Oa12_radiance")) {
+            reflectances = computeRadiance2ReflectanceProduct(l1b);
+        }
+        requireAlignment(ctp, reflectances, "reflectanceProduct");
+        return requireBand(reflectances, "Oa12_reflectance");
     }
 
     static Product computeCloudTopPressureProduct(Product sourceProduct,

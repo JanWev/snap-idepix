@@ -130,9 +130,18 @@ public class IdepixOlciOp extends BasisOp {
     private String alternativeCtpNNDir;
 
     @Parameter(defaultValue = "false",
-            label = " If cloud shadow is computed, write CTP value to the target product",
-            description = " If cloud shadow is computed, write CTP value to the target product ")
+            label = "Write cloud-top pressure",
+            description = "Write CTP to the target product when the processing computes it.")
     private boolean outputCtp;
+
+    @Parameter(defaultValue = "false", label = "Compute experimental cirrus flag",
+            description = "Flag valid pixels below 490 hPa over land or the water cutoff after CTP camera "
+                    + "seam correction and a 3 x 3 median filter.")
+    private boolean computeCirrus;
+
+    @Parameter(defaultValue = "440", interval = "(0,1100]", unit = "hPa", label = "Cirrus CTP cutoff over water",
+            description = "Flag valid water pixels with a filtered CTP below this value.")
+    private double cirrusWaterThreshold;
 
     @Parameter(defaultValue = "false", label = "Correct CTH camera seams",
             description = "Taper locally estimated cloud-top height offsets across OLCI camera boundaries.")
@@ -175,6 +184,7 @@ public class IdepixOlciOp extends BasisOp {
     private Product rad2reflProduct;
     private Product ctpProduct;
     private Product cthProduct;
+    private Product filteredCtpProduct;
     private Product o2CorrProduct;
 
     private Map<String, Product> classificationInputProducts;
@@ -215,6 +225,12 @@ public class IdepixOlciOp extends BasisOp {
         setClassificationInputProducts();
         computeCloudProduct();
 
+        if (computeCirrus) {
+            filteredCtpProduct = GPF.createProduct(OperatorSpi.getOperatorAlias(IdepixOlciCtpFilterOp.class),
+                    Map.of(), Map.of("ctpProduct", ctpProduct, "classificationProduct", classificationProduct,
+                            "l1bProduct", sourceProduct, "reflectanceProduct", rad2reflProduct));
+        }
+
         if (outputCth || (computeCloudShadow && correctCthSeams)) {
             cthProduct = GPF.createProduct(OperatorSpi.getOperatorAlias(IdepixOlciCloudTopHeightOp.class),
                     Map.of("correctCthSeams", correctCthSeams),
@@ -228,7 +244,7 @@ public class IdepixOlciOp extends BasisOp {
 
         ProductUtils.copyFlagBands(sourceProduct, olciIdepixProduct, true);
 
-        if (computeCloudBuffer || computeMountainShadow || computeCloudShadow) {
+        if (computeCloudBuffer || computeMountainShadow || computeCloudShadow || computeCirrus) {
             postProcess(olciIdepixProduct);
         }
 
@@ -258,6 +274,9 @@ public class IdepixOlciOp extends BasisOp {
         targetProduct.setEndTime(idepixProduct.getEndTime());
 
         IdepixOlciUtils.setupOlciClassifBitmask(targetProduct);
+        if (computeCirrus) {
+            IdepixOlciUtils.addCirrusFlag(targetProduct, cirrusWaterThreshold);
+        }
 
         if (outputRadiance) {
             IdepixIO.addRadianceBands(l1bProductToProcess, targetProduct, radianceBandsToCopy);
@@ -270,8 +289,11 @@ public class IdepixOlciOp extends BasisOp {
             ProductUtils.copyBand(IdepixConstants.NN_OUTPUT_BAND_NAME, idepixProduct, targetProduct, true);
         }
 
-        if (computeCloudShadow && outputCtp) {
+        if (outputCtp && ctpProduct != null) {
             ProductUtils.copyBand(IdepixConstants.CTP_OUTPUT_BAND_NAME, ctpProduct, targetProduct, true);
+            if (computeCirrus) {
+                ProductUtils.copyBand(IdepixOlciCtpFilterOp.FILTERED_CTP_BAND, filteredCtpProduct, targetProduct, true);
+            }
         }
         if (outputCth) {
             ProductUtils.copyBand(IdepixOlciCloudTopHeightOp.CTH_BAND_NAME, cthProduct, targetProduct, true);
@@ -283,7 +305,7 @@ public class IdepixOlciOp extends BasisOp {
 
     private void preProcess() {
 
-        if (considerCloudsOverSnow || computeCloudShadow || outputCth || useO2HarmonizedRadiancesForNN) {
+        if (considerCloudsOverSnow || computeCloudShadow || outputCth || computeCirrus || useO2HarmonizedRadiancesForNN) {
             Map<String, Product> o2corrSourceProducts = new HashMap<>();
             Map<String, Object> o2corrParms = new HashMap<>();
             o2corrParms.put("processOnlyBand13", false);
@@ -292,7 +314,7 @@ public class IdepixOlciOp extends BasisOp {
             final String o2CorrOpName = "OlciO2aHarmonisation";
             o2CorrProduct = GPF.createProduct(o2CorrOpName, o2corrParms, o2corrSourceProducts);
 
-            if (computeCloudShadow || outputCth) {
+            if (computeCloudShadow || outputCth || computeCirrus) {
                 ctpProduct = IdepixOlciUtils.computeCloudTopPressureProduct(sourceProduct,
                         o2CorrProduct,
                         alternativeCtpNNDir,
@@ -345,6 +367,9 @@ public class IdepixOlciOp extends BasisOp {
         input.put("l1b", l1bProductToProcess);
         input.put("ctp", ctpProduct);
         input.put("olciCloud", olciIdepixProduct);
+        if (computeCirrus) {
+            input.put("filteredCtp", filteredCtpProduct);
+        }
         if (computeCloudShadow && correctCthSeams) {
             input.put("cth", cthProduct);
         }
@@ -356,6 +381,7 @@ public class IdepixOlciOp extends BasisOp {
         params.put("computeCloudBuffer", computeCloudBuffer);
         params.put("cloudBufferWidth", cloudBufferWidth);
         params.put("computeCloudShadow", computeCloudShadow);
+        params.put("cirrusWaterThreshold", cirrusWaterThreshold);
         params.put("useSpectralCloudShadowMatching", useSpectralCloudShadowMatching);
         params.put("useOlciSpecificShadowBands", useOlciSpecificShadowBands);
         params.put("growCloudShadowPatches", growCloudShadowPatches);

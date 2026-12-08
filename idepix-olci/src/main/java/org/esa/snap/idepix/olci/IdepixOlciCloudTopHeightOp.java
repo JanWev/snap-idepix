@@ -49,16 +49,16 @@ public class IdepixOlciCloudTopHeightOp extends Operator {
     private TiePointGrid seaLevelPressure;
     private TiePointGrid[] profile;
     private Rectangle scene;
-    private IdepixOlciCthSeams seams;
+    private IdepixOlciCameraSeams seams;
 
     @Override
     public void initialize() {
         Product classification = classificationProduct == null ? ctpProduct : classificationProduct;
         Product l1b = l1bProduct == null ? ctpProduct : l1bProduct;
-        requireAlignment(classification, "classificationProduct");
-        requireAlignment(l1b, "l1bProduct");
-        pressure = band(ctpProduct, "ctp");
-        flags = band(classification, IdepixConstants.CLASSIF_BAND_NAME);
+        IdepixOlciUtils.requireAlignment(ctpProduct, classification, "classificationProduct");
+        IdepixOlciUtils.requireAlignment(ctpProduct, l1b, "l1bProduct");
+        pressure = IdepixOlciUtils.requireBand(ctpProduct, "ctp");
+        flags = IdepixOlciUtils.requireBand(classification, IdepixConstants.CLASSIF_BAND_NAME);
         seaLevelPressure = grid(l1b, "sea_level_pressure");
         profile = new TiePointGrid[IdepixOlciConstants.referencePressureLevels.length];
         for (int i = 0; i < profile.length; i++) {
@@ -66,15 +66,10 @@ public class IdepixOlciCloudTopHeightOp extends Operator {
         }
         scene = new Rectangle(ctpProduct.getSceneRasterWidth(), ctpProduct.getSceneRasterHeight());
         if (correctCthSeams) {
-            detector = band(l1b, "detector_index");
-            Product reflectances = reflectanceProduct == null ? ctpProduct : reflectanceProduct;
-            if (reflectanceProduct == null && !reflectances.containsBand("Oa12_reflectance")
-                    && l1b.containsBand("Oa12_radiance")) {
-                reflectances = IdepixOlciUtils.computeRadiance2ReflectanceProduct(l1b);
-            }
-            requireAlignment(reflectances, "reflectanceProduct");
-            reflectance = band(reflectances, "Oa12_reflectance");
-            seams = new IdepixOlciCthSeams(IdepixOlciUtils.isReducedResolution(l1b));
+            detector = IdepixOlciUtils.requireBand(l1b, "detector_index");
+            reflectance = IdepixOlciUtils.getCameraSeamReflectance(ctpProduct, l1b, reflectanceProduct);
+            seams = new IdepixOlciCameraSeams(IdepixOlciUtils.isReducedResolution(l1b),
+                    IdepixOlciCameraSeams.Quantity.HEIGHT);
         }
         Product output = IdepixIO.createCompatibleTargetProduct(ctpProduct,
                 ctpProduct.getName() + "_CTH", ctpProduct.getProductType(), true);
@@ -97,7 +92,7 @@ public class IdepixOlciCloudTopHeightOp extends Operator {
         for (int y = target.y; y < target.y + target.height; y++) {
             checkForCancellation();
             for (int x = target.x; x < target.x + target.width; x++) {
-                heightTile.setSample(x, y, samples.cloud(x, y) ? samples.height(x, y) : Float.NaN);
+                heightTile.setSample(x, y, samples.cloud(x, y) ? samples.value(x, y) : Float.NaN);
             }
         }
         if (seams != null) {
@@ -105,7 +100,7 @@ public class IdepixOlciCloudTopHeightOp extends Operator {
         }
     }
 
-    private final class HeightSamples implements IdepixOlciCthSeams.Samples {
+    private final class HeightSamples implements IdepixOlciCameraSeams.Samples {
         private final Tile pressureTile;
         private final Tile flagsTile;
         private final Tile detectorTile;
@@ -132,7 +127,7 @@ public class IdepixOlciCloudTopHeightOp extends Operator {
             return reflectanceTile.getSampleDouble(x, y);
         }
 
-        public double height(int x, int y) {
+        public double value(int x, int y) {
             double ctp = pressureTile.getSampleDouble(x, y);
             double slp = seaLevelPressure.getPixelDouble(x, y);
             if (!(Double.isFinite(ctp) && ctp > 0 && Double.isFinite(slp) && slp > 0)) {
@@ -143,16 +138,6 @@ public class IdepixOlciCloudTopHeightOp extends Operator {
             }
             return IdepixOlciUtils.getRefinedHeightFromCtp(ctp, slp, temperatures);
         }
-    }
-
-    private void requireAlignment(Product source, String name) {
-        if (source != ctpProduct && !ctpProduct.isCompatibleProduct(source, 1e-4f)) {
-            throw new OperatorException(name + " must be on the same raster grid as the CTP product.");
-        }
-    }
-
-    private static Band band(Product source, String name) {
-        return require(source.getBand(name), source, name);
     }
 
     private static TiePointGrid grid(Product source, String name) {
