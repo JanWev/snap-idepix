@@ -140,8 +140,12 @@ public class IdepixOlciOp extends BasisOp {
     private boolean computeCirrus;
 
     @Parameter(defaultValue = "440", interval = "(0,1100]", unit = "hPa", label = "Cirrus CTP cutoff over water",
-            description = "Flag valid water pixels with a filtered CTP below this value.")
+            description = "Maximum filtered CTP for a water pixel to be a cirrus candidate (exclusive).")
     private double cirrusWaterThreshold;
+
+    @Parameter(defaultValue = "0.02", interval = "(0,1]", label = "Cirrus Oa21 reflectance floor over water",
+            description = "Minimum Oa21 top-of-atmosphere reflectance for a water pixel to be a cirrus candidate.")
+    private float cirrusWaterMinReflectance;
 
     @Parameter(defaultValue = "false", label = "Correct CTH camera seams",
             description = "Taper locally estimated cloud-top height offsets across OLCI camera boundaries.")
@@ -275,7 +279,7 @@ public class IdepixOlciOp extends BasisOp {
 
         IdepixOlciUtils.setupOlciClassifBitmask(targetProduct);
         if (computeCirrus) {
-            IdepixOlciUtils.addCirrusFlag(targetProduct, cirrusWaterThreshold);
+            IdepixOlciUtils.addCirrusFlag(targetProduct, cirrusWaterThreshold, cirrusWaterMinReflectance);
         }
 
         if (outputRadiance) {
@@ -373,7 +377,7 @@ public class IdepixOlciOp extends BasisOp {
         if (computeCloudShadow && correctCthSeams) {
             input.put("cth", cthProduct);
         }
-        if (computeCloudShadow && useSpectralCloudShadowMatching) {
+        if (computeCirrus || (computeCloudShadow && useSpectralCloudShadowMatching)) {
             input.put("rhotoa", rad2reflProduct);
         }
 
@@ -382,6 +386,7 @@ public class IdepixOlciOp extends BasisOp {
         params.put("cloudBufferWidth", cloudBufferWidth);
         params.put("computeCloudShadow", computeCloudShadow);
         params.put("cirrusWaterThreshold", cirrusWaterThreshold);
+        params.put("cirrusWaterMinReflectance", cirrusWaterMinReflectance);
         params.put("useSpectralCloudShadowMatching", useSpectralCloudShadowMatching);
         params.put("useOlciSpecificShadowBands", useOlciSpecificShadowBands);
         params.put("growCloudShadowPatches", growCloudShadowPatches);

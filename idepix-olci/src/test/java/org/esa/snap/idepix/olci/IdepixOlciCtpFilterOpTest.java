@@ -37,6 +37,16 @@ public class IdepixOlciCtpFilterOpTest {
     }
 
     @Test
+    public void screensDarkWaterWithAnInclusiveReflectanceFloor() {
+        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.0199f, 0.02f));
+        assertTrue(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.02f, 0.02f));
+        assertTrue(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.025f, 0.02f));
+        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.025f, 0.03f));
+        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(Float.NaN, 0.02f));
+        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(Float.POSITIVE_INFINITY, 0.02f));
+    }
+
+    @Test
     public void blendsCameraOffsetsInPressureUnits() {
         var correction = new IdepixOlciCameraSeams(false, IdepixOlciCameraSeams.Quantity.PRESSURE);
         Rectangle scene = new Rectangle(100, 100);
