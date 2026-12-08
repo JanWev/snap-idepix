@@ -62,6 +62,9 @@ public class IdepixOlciPostProcessOp extends Operator {
     @Parameter(defaultValue = "false")
     private boolean useOlciSpecificShadowBands;
 
+    @Parameter(defaultValue = "false")
+    private boolean growCloudShadowPatches;
+
     @SourceProduct(alias = "l1b")
     private Product l1bProduct;
 
@@ -97,6 +100,8 @@ public class IdepixOlciPostProcessOp extends Operator {
     private RectangleExtender spectralRectExtender;
     private RectangleExtender spectralCandidateExtender;
     private int spectralSearchRadius;
+    private int growthSteps;
+    private int growthSearchRadius;
 
     @Override
     public void initialize() throws OperatorException {
@@ -152,23 +157,36 @@ public class IdepixOlciPostProcessOp extends Operator {
                     redReflectanceBand = getShadowReflectanceBand("Oa08");
                     redEdgeReflectanceBand = getShadowReflectanceBand("Oa11");
                 }
-                int gapRadius = IdepixOlciCloudShadowFronts.GAP_RADIUS;
-                int radius = IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS + gapRadius;
-                spectralCandidateExtender = new RectangleExtender(sceneBounds, gapRadius, gapRadius);
+                boolean reducedResolution = IdepixOlciUtils.isReducedResolution(l1bProduct);
+                if (useOlciSpecificShadowBands && growCloudShadowPatches) {
+                    growthSteps = reducedResolution ? 1 : 4;
+                    growthSearchRadius = reducedResolution ? 12 : 48;
+                }
+                int halo = spectralHalo();
+                int radius = IdepixOlciCloudShadowMatcher.REFERENCE_RADIUS + halo;
+                spectralCandidateExtender = new RectangleExtender(sceneBounds, halo, halo);
                 spectralRectExtender = new RectangleExtender(sceneBounds, radius, radius);
-                spectralSearchRadius = IdepixOlciUtils.isReducedResolution(l1bProduct) ? 32 : 128;
+                spectralSearchRadius = reducedResolution ? 32 : 128;
             }
         }
 
         int cloudShadowExtent = l1bProduct.getName().contains("FR____") ? 64 : 16;
         if (spectralSearchRadius > 0) {
-            cloudShadowExtent = spectralSearchRadius + IdepixOlciCloudShadowFronts.GAP_RADIUS;
+            cloudShadowExtent = spectralSearchRadius + spectralHalo();
         }
         int extent = computeCloudShadow ? cloudShadowExtent : computeCloudBuffer ? cloudBufferWidth : 0;
         rectExtender = new RectangleExtender(sceneBounds, extent, extent);
 
         ProductUtils.copyBand(IdepixConstants.CLASSIF_BAND_NAME, olciCloudProduct, postProcessedCloudProduct, false);
+        if (growthSteps > 0) {
+            IdepixOlciUtils.addCloudShadowGrowthMask(postProcessedCloudProduct);
+        }
         setTargetProduct(postProcessedCloudProduct);
+    }
+
+    private int spectralHalo() {
+        // A seed needs one neighbour, and the original mask uses a separate gap-fill radius.
+        return IdepixOlciCloudShadowFronts.GAP_RADIUS + (growthSteps > 0 ? growthSteps + 1 : 0);
     }
 
     private Band getShadowReflectanceBand(String bandName) {
@@ -252,7 +270,8 @@ public class IdepixOlciPostProcessOp extends Operator {
                         getSourceTile(nirReflectanceBand, reflectanceRectangle),
                         useOlciSpecificShadowBands ? getSourceTile(redReflectanceBand, reflectanceRectangle) : null,
                         useOlciSpecificShadowBands ? getSourceTile(redEdgeReflectanceBand, reflectanceRectangle) : null);
-                cloudShadowFronts.computeSpectralCloudShadow(sourceFlagTile, targetTile, matcher, spectralSearchRadius);
+                cloudShadowFronts.computeSpectralCloudShadow(sourceFlagTile, targetTile, matcher,
+                        spectralSearchRadius, growthSteps, growthSearchRadius);
             } else {
                 cloudShadowFronts.computeCloudShadow(sourceFlagTile, targetTile);
             }

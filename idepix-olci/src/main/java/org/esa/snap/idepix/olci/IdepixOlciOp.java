@@ -118,6 +118,12 @@ public class IdepixOlciOp extends BasisOp {
                     + "over land. Requires spectral cloud shadow matching.")
     private boolean useOlciSpecificShadowBands;
 
+    @Parameter(defaultValue = "false",
+            label = "Grow cloud shadows into dark patches",
+            description = "Experimental. Write the added pixels as a separate mask. Requires cloud shadow computation, "
+                    + "spectral cloud shadow matching and OLCI-specific shadow bands.")
+    private boolean growCloudShadowPatches;
+
     @Parameter(description = "Path to alternative tensorflow neuronal net directory for CTP retrieval " +
             "Use this to replace the standard neuronal net 'nn_training_20190131_I7x30x30x30xO1'.",
             label = "Path to alternative NN for CTP retrieval")
@@ -169,6 +175,10 @@ public class IdepixOlciOp extends BasisOp {
 
     @Override
     public void initialize() throws OperatorException {
+        if (growCloudShadowPatches && !(computeCloudShadow && useSpectralCloudShadowMatching && useOlciSpecificShadowBands)) {
+            throw new OperatorException("Cloud shadow patch growth requires spectral cloud shadow matching "
+                    + "with OLCI-specific shadow bands.");
+        }
 
         final boolean inputProductIsValid = IdepixIO.validateInputProduct(sourceProduct, AlgorithmSelector.OLCI);
         if (!inputProductIsValid) {
@@ -232,6 +242,9 @@ public class IdepixOlciOp extends BasisOp {
         targetProduct.setEndTime(idepixProduct.getEndTime());
 
         IdepixOlciUtils.setupOlciClassifBitmask(targetProduct);
+        if (growCloudShadowPatches) {
+            IdepixOlciUtils.addCloudShadowGrowthMask(targetProduct);
+        }
 
         if (outputRadiance) {
             IdepixIO.addRadianceBands(l1bProductToProcess, targetProduct, radianceBandsToCopy);
@@ -326,6 +339,7 @@ public class IdepixOlciOp extends BasisOp {
         params.put("computeCloudShadow", computeCloudShadow);
         params.put("useSpectralCloudShadowMatching", useSpectralCloudShadowMatching);
         params.put("useOlciSpecificShadowBands", useOlciSpecificShadowBands);
+        params.put("growCloudShadowPatches", growCloudShadowPatches);
         params.put("computeMountainShadow", computeMountainShadow);
         params.put("mntShadowExtent", mntShadowExtent);
 

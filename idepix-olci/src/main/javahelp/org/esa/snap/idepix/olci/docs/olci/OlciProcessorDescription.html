@@ -160,6 +160,19 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 </p>
 
 <p class="i1">
+    <b>Grow cloud shadows into dark patches</b><br>
+    This experimental option is disabled by default. It requires cloud shadow computation,
+    spectral cloud shadow matching and OLCI-specific shadow bands. Growth starts from shadow
+    pixels with at least two same-surface shadow neighbours. It follows side-adjacent dark pixels
+    of the same surface type, up to four full-resolution pixels or one reduced-resolution pixel.
+    Each addition must have a cloud within 48 full-resolution or 12 reduced-resolution pixels
+    along the local solar and viewing projection. The growth search uses the projection direction
+    without requiring a match to the retrieved cloud-top height.
+    Display <code>IDEPIX_CLOUD_SHADOW_GROWTH</code> to see the added pixels in magenta.
+    In GPT, enable this option with <code>-PgrowCloudShadowPatches=true</code>.
+</p>
+
+<p class="i1">
     <b>Compute a cloud buffer: </b><br>
     If set, a cloud buffer of certain width is computed and added to the pixel classification. The default value is 'true'.
 </p>

@@ -82,7 +82,7 @@ class IdepixOlciCloudShadowFronts {
         for (int y = y0; y < y0 + h; y++) {
             for (int x = x0; x < x0 + w; x++) {
                 if (isCloudFree(sourceFlagTile, x, y) && isNotInvalid(sourceFlagTile, x, y)
-                        && getCloudShadow(sourceFlagTile, targetTile, x, y, 0)) {
+                        && getCloudShadow(sourceFlagTile, targetTile, x, y, 0, true)) {
                     setCloudShadow(targetTile, x, y);
                     isCloudShadow[x - x0][y - y0] = true;
                 }
@@ -113,29 +113,50 @@ class IdepixOlciCloudShadowFronts {
     }
 
     void computeSpectralCloudShadow(Tile sourceFlags, Tile target, IdepixOlciCloudShadowMatcher matcher,
-                                    int searchRadius) {
+                                    int searchRadius, int growthSteps, int growthSearchRadius) {
         Rectangle candidates = altTile.getRectangle();
         byte[][] state = new byte[candidates.height][candidates.width];
         for (int iy = 0; iy < candidates.height; iy++) {
             int y = candidates.y + iy;
             for (int ix = 0; ix < candidates.width; ix++) {
                 int x = candidates.x + ix;
-                if (matcher.isEligible(x, y) && getCloudShadow(sourceFlags, target, x, y, searchRadius)) {
+                if (matcher.isEligible(x, y) && getCloudShadow(sourceFlags, target, x, y, searchRadius, true)) {
                     state[iy][ix] = matcher.matches(x, y) ? SPECTRAL_MATCH : GEOMETRIC_CANDIDATE;
                 }
             }
+        }
+        boolean[][] shadows = null;
+        int[][] growth = null;
+        if (growthSteps > 0) {
+            shadows = new boolean[candidates.height][candidates.width];
+            for (int iy = 0; iy < candidates.height; iy++) {
+                for (int ix = 0; ix < candidates.width; ix++) {
+                    shadows[iy][ix] = isSpectralShadow(candidates, state, matcher, ix, iy);
+                }
+            }
+            growth = IdepixOlciCloudShadowGrowth.grow(candidates, shadows, sourceFlags, growthSteps,
+                    (x, y) -> matcher.matchesDarkPatch(x, y)
+                            && getCloudShadow(sourceFlags, target, x, y, growthSearchRadius, false));
         }
         Rectangle output = target.getRectangle();
         for (int y = output.y; y < output.y + output.height; y++) {
             for (int x = output.x; x < output.x + output.width; x++) {
                 int ix = x - candidates.x;
                 int iy = y - candidates.y;
-                if (state[iy][ix] == SPECTRAL_MATCH || (state[iy][ix] == GEOMETRIC_CANDIDATE
-                        && fillsSpectralGap(x, y, candidates, state, matcher))) {
+                if (shadows != null ? shadows[iy][ix] : isSpectralShadow(candidates, state, matcher, ix, iy)) {
                     setCloudShadow(target, x, y);
+                }
+                if (growth != null && growth[iy][ix] > 1) {
+                    target.setSample(x, y, IdepixOlciConstants.IDEPIX_CLOUD_SHADOW_GROWTH, true);
                 }
             }
         }
+    }
+
+    private static boolean isSpectralShadow(Rectangle bounds, byte[][] state, IdepixOlciCloudShadowMatcher matcher,
+                                            int ix, int iy) {
+        return state[iy][ix] == SPECTRAL_MATCH || (state[iy][ix] == GEOMETRIC_CANDIDATE
+                && fillsSpectralGap(bounds.x + ix, bounds.y + iy, bounds, state, matcher));
     }
 
     static boolean fillsSpectralGap(int x, int y, Rectangle bounds, byte[][] state,
@@ -233,7 +254,8 @@ class IdepixOlciCloudShadowFronts {
         }
     }
 
-    private boolean getCloudShadow(Tile sourceFlagTile, Tile targetTile, int x, int y, int searchRadius) {
+    private boolean getCloudShadow(Tile sourceFlagTile, Tile targetTile, int x, int y,
+                                   int searchRadius, boolean requireHeightMatch) {
 
         final Rectangle sourceRectangle = sourceFlagTile.getRectangle();
         final double sza = szaTile.getSampleDouble(x, y);
@@ -309,6 +331,9 @@ class IdepixOlciCloudShadowFronts {
 
             if (sourceRectangle.contains(xCurrent, yCurrent)) {
                 if (isCloudForShadow(sourceFlagTile, targetTile, xCurrent, yCurrent)) {
+                    if (!requireHeightMatch) {
+                        return true;
+                    }
                     pixelPos.setLocation(xCurrent + 0.5f, yCurrent + 0.5f);
                     geoCoding.getGeoPos(pixelPos, geoPosCurrent);
                     final double cloudSearchHeight = IdepixUtils.computeDistanceOnEarth(geoPos, geoPosCurrent)

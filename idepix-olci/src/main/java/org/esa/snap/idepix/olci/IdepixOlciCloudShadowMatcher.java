@@ -29,6 +29,11 @@ final class IdepixOlciCloudShadowMatcher {
     private static final float MAX_LAND_BAND_RATIO = 0.97f;
     private static final float MAX_LAND_LOCAL_MEAN_RATIO = 0.88f;
     private static final float MAX_LAND_WIDE_MEAN_RATIO = 0.92f;
+    private static final int PATCH_INNER_RADIUS = 4;
+    private static final int PATCH_RADIUS = 20;
+    private static final float MAX_PATCH_VIOLET_RATIO = 0.985f;
+    private static final float MAX_PATCH_LAND_BAND_RATIO = 0.99f;
+    private static final float MAX_PATCH_LAND_MEAN_RATIO = 0.95f;
     private static final int MAX_SAMPLE_COUNT = (2 * REFERENCE_RADIUS / WIDE_SAMPLE_STEP + 1)
             * (2 * REFERENCE_RADIUS / WIDE_SAMPLE_STEP + 1);
     private static final int LAND_MASK = 1 << IdepixConstants.IDEPIX_LAND;
@@ -109,6 +114,28 @@ final class IdepixOlciCloudShadowMatcher {
                 && (redEdge == null || !land || Float.isFinite(redEdgeIndex(x, y)));
     }
 
+    boolean matchesDarkPatch(int x, int y) {
+        if (!isEligible(x, y)) {
+            return false;
+        }
+        int surface = flags.getSampleInt(x, y) & LAND_MASK;
+        boolean land = surface == LAND_MASK;
+        Tile reflectance = land ? nir : water;
+        float index = land ? redEdgeIndex(x, y) : Float.NaN;
+        int count = collectReferenceSamples(x, y, surface, reflectance, index,
+                PATCH_INNER_RADIUS, PATCH_RADIUS, WIDE_SAMPLE_STEP);
+        if (count < MIN_REFERENCE_SAMPLES) {
+            return false;
+        }
+        if (!land) {
+            return water.getSampleFloat(x, y) <= MAX_PATCH_VIOLET_RATIO * referenceMedian(referenceSamples, count);
+        }
+        float nirRatio = nir.getSampleFloat(x, y) / referencePercentile(referenceSamples, count, 0.60);
+        float edgeRatio = redEdge.getSampleFloat(x, y) / referencePercentile(redEdgeSamples, count, 0.60);
+        return Math.max(nirRatio, edgeRatio) <= MAX_PATCH_LAND_BAND_RATIO
+                && (nirRatio + edgeRatio) * 0.5f <= MAX_PATCH_LAND_MEAN_RATIO;
+    }
+
     boolean isSimilarSurface(int x, int y, int nx, int ny) {
         int surface = flags.getSampleInt(x, y) & LAND_MASK;
         if ((flags.getSampleInt(nx, ny) & (EXCLUDED_MASK | LAND_MASK)) != surface) {
@@ -131,6 +158,11 @@ final class IdepixOlciCloudShadowMatcher {
     private static float referenceMedian(float[] samples, int count) {
         Arrays.sort(samples, 0, count);
         return (samples[(count - 1) / 2] + samples[count / 2]) * 0.5f;
+    }
+
+    private static float referencePercentile(float[] samples, int count, double fraction) {
+        Arrays.sort(samples, 0, count);
+        return samples[(int) ((count - 1) * fraction)];
     }
 
     private int collectReferenceSamples(int x, int y, int surface, Tile reflectance, float index,
