@@ -125,20 +125,18 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 
 <p class="i1">
     <b>Compute cloud shadow: </b><br>
-    Enabled by default. Cloud shadow processing uses seam-corrected cloud-top height,
-    OLCI spectral matching and dark patch growth.
+    Enabled by default. Cloud shadow processing projects individual clouds using fitted cloud-top
+    heights, OLCI spectral matching and dark patch growth.
 </p>
 
 <p class="i1">
-    <b>Cloud shadow scenario (A–D)</b><br>
-    A uses pixel-specific heights and searches from the clear ground pixel toward the cloud.
-    B uses the same search with one median height per four-connected cloud.
-    C projects the cloud toward the ground through the height interval around its median, using local Sun and view geometry.
-    D starts from C and tests height changes from −1,500 to +1,500 m in 500 m steps for each cloud.
-    It keeps the median when none of the alternatives provides enough additional dark-patch support.
-    The scenarios use the same spectral matching and growth. B–D read scene-wide cloud and height data to compute
-    one height per cloud consistently across tile boundaries. In GPT, use <code>-PcloudShadowScenario=A</code>
-    or choose B, C or D.
+    <b>Cloud shadow projection</b><br>
+    For each connected cloud, IdePix starts from the median seam-corrected cloud-top height.
+    It tests height adjustments from −1,500 to +1,500 m in 500 m steps against nearby dark
+    patches and keeps the median when the alternatives provide insufficient support.
+    It projects the cloud toward the ground using local Sun and view geometry and terrain height.
+    Scene-wide cloud and height data keep the selected height consistent across processing tiles.
+    Use the same input extent when comparing runs because subsetting can change the cloud objects.
 </p>
 
 <p class="i1">
@@ -147,9 +145,8 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
     with a nearby same-surface reference. It samples a near ring three to five pixels away and can
     use a wider ring sampled at four-pixel intervals from 16 to 32 pixels away. Each ring requires
     at least eight valid, clear samples of the same surface type.
-    The projection uses the local solar and viewing angles to calculate the direction and length
-    of the displacement. For each casting pixel it searches a height interval ending 300 m above
-    the estimated cloud top. The interval extends below the top by 30% of its height above ground,
+    For each casting pixel, the projected height interval ends 300 m above
+    the fitted cloud top. The interval extends below the top by 30% of its height above ground,
     bounded to 600–1,500 m and clipped at ground level. Small gaps may be filled within the
     projected area when spectrally similar matched pixels bracket the gap within four pixels on
     each side. Spectral matching excludes coastline and snow or ice pixels.
@@ -192,7 +189,7 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
     IdePix OLCI always computes the cirrus flag. Camera transitions in cloud-top pressure are
     corrected in hPa, then a 3 × 3 median filter removes isolated speckle. Invalid pressures are
     excluded from the median and an invalid centre pixel stays invalid. The <code>IDEPIX_CIRRUS</code>
-    flag requires filtered pressure strictly below 490 hPa over land and coastline, or below 440 hPa
+    flag requires filtered pressure strictly below 490 hPa over land and coastline, or below 420 hPa
     by default over water. The water rule also applies to pixels marked as fresh inland water
     in the Level-1 quality flags or with NDWI <code>(Oa06 − Oa17) / (Oa06 + Oa17)</code> above 0.1,
     even where the surface flags indicate land or coastline. Under the water rule, Oa21

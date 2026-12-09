@@ -15,11 +15,4 @@ record IdepixOlciCloudShadowGeometry(double azimuth, double distancePerMetre) {
         return new IdepixOlciCloudShadowGeometry(Math.atan2(east, north), Math.hypot(east, north));
     }
 
-    static boolean matchesHeight(double searchHeight, double cloudTop, double groundHeight) {
-        if (!Double.isFinite(cloudTop) || cloudTop <= groundHeight) {
-            return false;
-        }
-        double belowTop = Math.max(600, Math.min(1500, 0.30 * (cloudTop - groundHeight)));
-        return searchHeight >= Math.max(groundHeight, cloudTop - belowTop) && searchHeight <= cloudTop + 300;
-    }
 }

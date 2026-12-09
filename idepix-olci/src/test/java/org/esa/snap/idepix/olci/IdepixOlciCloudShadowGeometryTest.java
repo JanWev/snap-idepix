@@ -3,8 +3,6 @@ package org.esa.snap.idepix.olci;
 import org.junit.Test;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
-import static org.junit.Assert.assertTrue;
 
 public class IdepixOlciCloudShadowGeometryTest {
 
@@ -31,14 +29,4 @@ public class IdepixOlciCloudShadowGeometryTest {
         assertEquals(Math.sqrt(2), geometry.distancePerMetre(), 1e-10);
     }
 
-    @Test
-    public void searchesBelowTheTopWithinABoundedHeightInterval() {
-        assertTrue(IdepixOlciCloudShadowGeometry.matchesHeight(2900, 4000, 200));
-        assertFalse(IdepixOlciCloudShadowGeometry.matchesHeight(2800, 4000, 200));
-        assertTrue(IdepixOlciCloudShadowGeometry.matchesHeight(8500, 10000, 200));
-        assertFalse(IdepixOlciCloudShadowGeometry.matchesHeight(8499, 10000, 200));
-        assertFalse(IdepixOlciCloudShadowGeometry.matchesHeight(4301, 4000, 200));
-        assertFalse(IdepixOlciCloudShadowGeometry.matchesHeight(100, 800, 200));
-        assertFalse(IdepixOlciCloudShadowGeometry.matchesHeight(100, Double.NaN, 0));
-    }
 }

@@ -21,6 +21,7 @@ import org.esa.snap.core.datamodel.Product;
 import org.esa.snap.core.gpf.GPF;
 import org.esa.snap.core.gpf.OperatorSpi;
 import org.esa.snap.core.gpf.OperatorSpiRegistry;
+import org.esa.snap.core.gpf.annotations.Parameter;
 import org.junit.Test;
 
 import java.awt.Color;
@@ -47,12 +48,20 @@ public class IdepixOlciOpTest {
         List<String> parameters = Arrays.stream(descriptor.getParameterDescriptors())
                 .map(parameter -> parameter.getName())
                 .toList();
-        assertTrue(parameters.containsAll(List.of("computeCloudShadow", "cloudShadowScenario",
+        assertTrue(parameters.containsAll(List.of("computeCloudShadow",
                 "cirrusWaterThreshold", "cirrusWaterMinReflectance")));
-        for (String removed : List.of("useSpectralCloudShadowMatching", "useOlciSpecificShadowBands",
+        for (String removed : List.of("cloudShadowScenario", "useSpectralCloudShadowMatching", "useOlciSpecificShadowBands",
                 "growCloudShadowPatches", "correctCthSeams", "computeCirrus")) {
             assertFalse(removed, parameters.contains(removed));
         }
+    }
+
+    @Test
+    public void defaultsTo420HpaForCirrusOverWater() throws NoSuchFieldException {
+        assertEquals("420", IdepixOlciOp.class.getDeclaredField("cirrusWaterThreshold")
+                .getAnnotation(Parameter.class).defaultValue());
+        assertEquals("420", IdepixOlciPostProcessOp.class.getDeclaredField("cirrusWaterThreshold")
+                .getAnnotation(Parameter.class).defaultValue());
     }
 
     @Test

@@ -8,7 +8,7 @@ import java.util.Arrays;
 
 /**
  * Tests a projected shadow against the local TOA reflectance of the same surface type.
- * The OLCI band option uses Oa01 over water and matches red-edge spectra over land.
+ * Uses Oa01 over water and matches red-edge spectra over land.
  */
 final class IdepixOlciCloudShadowMatcher {
 
@@ -18,8 +18,6 @@ final class IdepixOlciCloudShadowMatcher {
     private static final int WIDE_INNER_RADIUS = 12;
     private static final int WIDE_SAMPLE_STEP = 4;
     private static final int MIN_REFERENCE_SAMPLES = 8;
-    private static final float MAX_LOCAL_REFLECTANCE_RATIO = 0.85f;
-    private static final float MAX_WIDE_REFLECTANCE_RATIO = 0.90f;
     private static final float MAX_LOCAL_BRIGHTENING = 1.05f;
     private static final float MAX_GAP_REFLECTANCE_RATIO = 1.10f;
     private static final float MAX_VIOLET_REFLECTANCE_RATIO = 0.98f;
@@ -48,7 +46,7 @@ final class IdepixOlciCloudShadowMatcher {
     private final Tile redEdge;
     private final Rectangle referenceBounds;
     private final float[] referenceSamples = new float[MAX_SAMPLE_COUNT];
-    private final float[] redEdgeSamples;
+    private final float[] redEdgeSamples = new float[MAX_SAMPLE_COUNT];
 
     IdepixOlciCloudShadowMatcher(Tile flags, Tile water, Tile nir, Tile red, Tile redEdge) {
         this.flags = flags;
@@ -57,7 +55,6 @@ final class IdepixOlciCloudShadowMatcher {
         this.red = red;
         this.redEdge = redEdge;
         referenceBounds = water.getRectangle();
-        redEdgeSamples = redEdge == null ? null : new float[MAX_SAMPLE_COUNT];
     }
 
     boolean matches(int x, int y) {
@@ -67,17 +64,16 @@ final class IdepixOlciCloudShadowMatcher {
         int surface = flags.getSampleInt(x, y) & LAND_MASK;
         Tile reflectance = surface == LAND_MASK ? nir : water;
         float candidate = reflectance.getSampleFloat(x, y);
-        boolean multispectralLand = redEdge != null && surface == LAND_MASK;
-        boolean violetWater = redEdge != null && surface == 0;
-        float index = multispectralLand ? redEdgeIndex(x, y) : Float.NaN;
+        boolean land = surface == LAND_MASK;
+        float index = land ? redEdgeIndex(x, y) : Float.NaN;
 
         int count = collectReferenceSamples(x, y, surface, reflectance, index, LOCAL_INNER_RADIUS, LOCAL_RADIUS, 1);
         if (count >= MIN_REFERENCE_SAMPLES) {
             float median = referenceMedian(referenceSamples, count);
-            if (matchesContrast(x, y, candidate, median, count, multispectralLand, violetWater, false)) {
+            if (matchesContrast(x, y, candidate, median, count, land, false)) {
                 return true;
             }
-            float brightening = violetWater ? MAX_VIOLET_BRIGHTENING : MAX_LOCAL_BRIGHTENING;
+            float brightening = land ? MAX_LOCAL_BRIGHTENING : MAX_VIOLET_BRIGHTENING;
             if (candidate > brightening * median) {
                 return false;
             }
@@ -89,21 +85,19 @@ final class IdepixOlciCloudShadowMatcher {
                 WIDE_INNER_RADIUS, REFERENCE_RADIUS, WIDE_SAMPLE_STEP);
         return count >= MIN_REFERENCE_SAMPLES
                 && matchesContrast(x, y, candidate, referenceMedian(referenceSamples, count),
-                count, multispectralLand, violetWater, true);
+                count, land, true);
     }
 
     private boolean matchesContrast(int x, int y, float candidate, float median, int count,
-                                    boolean multispectralLand, boolean violetWater, boolean wide) {
-        if (multispectralLand) {
+                                    boolean land, boolean wide) {
+        if (land) {
             float nirRatio = candidate / median;
             float redEdgeRatio = redEdge.getSampleFloat(x, y) / referenceMedian(redEdgeSamples, count);
             float meanLimit = wide ? MAX_LAND_WIDE_MEAN_RATIO : MAX_LAND_LOCAL_MEAN_RATIO;
             return Math.max(nirRatio, redEdgeRatio) <= MAX_LAND_BAND_RATIO
                     && (nirRatio + redEdgeRatio) * 0.5f <= meanLimit;
         }
-        float limit = violetWater ? MAX_VIOLET_REFLECTANCE_RATIO
-                : wide ? MAX_WIDE_REFLECTANCE_RATIO : MAX_LOCAL_REFLECTANCE_RATIO;
-        return candidate <= limit * median;
+        return candidate <= MAX_VIOLET_REFLECTANCE_RATIO * median;
     }
 
     boolean isEligible(int x, int y) {
@@ -111,7 +105,7 @@ final class IdepixOlciCloudShadowMatcher {
         boolean land = (sampleFlags & LAND_MASK) != 0;
         Tile reflectance = land ? nir : water;
         return (sampleFlags & EXCLUDED_MASK) == 0 && isUsableReflectance(reflectance.getSampleFloat(x, y))
-                && (redEdge == null || !land || Float.isFinite(redEdgeIndex(x, y)));
+                && (!land || Float.isFinite(redEdgeIndex(x, y)));
     }
 
     boolean matchesDarkPatch(int x, int y) {
@@ -143,9 +137,9 @@ final class IdepixOlciCloudShadowMatcher {
         }
         boolean land = surface == LAND_MASK;
         Tile reflectance = land ? nir : water;
-        float limit = redEdge != null && !land ? MAX_VIOLET_GAP_RATIO : MAX_GAP_REFLECTANCE_RATIO;
+        float limit = land ? MAX_GAP_REFLECTANCE_RATIO : MAX_VIOLET_GAP_RATIO;
         return similarBrightness(reflectance, x, y, nx, ny, limit)
-                && (redEdge == null || !land || (similarRedEdgeIndex(redEdgeIndex(x, y), nx, ny)
+                && (!land || (similarRedEdgeIndex(redEdgeIndex(x, y), nx, ny)
                 && similarBrightness(redEdge, x, y, nx, ny, MAX_GAP_REFLECTANCE_RATIO)));
     }
 

@@ -103,16 +103,8 @@ public class IdepixOlciOp extends BasisOp {
 
     @Parameter(defaultValue = "true",
             label = " Compute cloud shadow",
-            description = "Compute cloud shadows using seam-corrected cloud height, OLCI spectral matching and dark patch growth.")
+            description = "Project clouds using fitted cloud-top heights, OLCI spectral matching and dark patch growth.")
     private boolean computeCloudShadow;
-
-    static final String DEFAULT_SHADOW_MODE = "A";
-
-    @Parameter(defaultValue = DEFAULT_SHADOW_MODE, valueSet = {"A", "B", "C", "D"},
-            label = "Cloud shadow scenario (A–D)",
-            description = "A: pixel heights and clear-first search. B: median cloud height and clear-first search. "
-                    + "C: cloud-first projection with median cloud height. D: cloud-first projection with a fitted height.")
-    private String cloudShadowScenario;
 
     @Parameter(description = "Path to alternative tensorflow neuronal net directory for CTP retrieval " +
             "Use this to replace the standard neuronal net 'nn_training_20190131_I7x30x30x30xO1'.",
@@ -124,7 +116,7 @@ public class IdepixOlciOp extends BasisOp {
             description = "Write raw CTP and the filtered CTP used for the cirrus flag.")
     private boolean outputCtp;
 
-    @Parameter(defaultValue = "440", interval = "(0,1100]", unit = "hPa", label = "Cirrus CTP cutoff over water",
+    @Parameter(defaultValue = "420", interval = "(0,1100]", unit = "hPa", label = "Cirrus CTP cutoff over water",
             description = "Maximum filtered CTP for a water pixel to be a cirrus candidate (exclusive).")
     private double cirrusWaterThreshold;
 
@@ -322,7 +314,6 @@ public class IdepixOlciOp extends BasisOp {
     private void postProcess(Product olciIdepixProduct) {
         HashMap<String, Product> input = new HashMap<>();
         input.put("l1b", l1bProductToProcess);
-        input.put("ctp", ctpProduct);
         input.put("olciCloud", olciIdepixProduct);
         input.put("filteredCtp", filteredCtpProduct);
         if (computeCloudShadow) {
@@ -334,12 +325,8 @@ public class IdepixOlciOp extends BasisOp {
         params.put("computeCloudBuffer", computeCloudBuffer);
         params.put("cloudBufferWidth", cloudBufferWidth);
         params.put("computeCloudShadow", computeCloudShadow);
-        params.put("cloudShadowScenario", cloudShadowScenario);
         params.put("cirrusWaterThreshold", cirrusWaterThreshold);
         params.put("cirrusWaterMinReflectance", cirrusWaterMinReflectance);
-        params.put("useSpectralCloudShadowMatching", true);
-        params.put("useOlciSpecificShadowBands", true);
-        params.put("growCloudShadowPatches", true);
         params.put("computeMountainShadow", computeMountainShadow);
         params.put("mntShadowExtent", mntShadowExtent);
 

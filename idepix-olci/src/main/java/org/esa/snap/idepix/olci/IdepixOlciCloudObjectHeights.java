@@ -56,7 +56,7 @@ final class IdepixOlciCloudObjectHeights {
             if (valid == 0) continue;
             Arrays.sort(samples, 0, valid);
             float median = (samples[(valid - 1) / 2] + samples[valid / 2]) * 0.5f;
-            float height = fitter == null ? median : fitter.fit(pixels, count, median);
+            float height = fitter.fit(pixels, count, median);
             for (int i = 0; i < count; i++) {
                 int pixel = pixels[i];
                 if (Float.isFinite(cth.getSampleFloat(pixel % width, pixel / width))) heights[pixel] = height;
