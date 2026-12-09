@@ -37,13 +37,20 @@ public class IdepixOlciCtpFilterOpTest {
     }
 
     @Test
-    public void screensDarkWaterWithAnInclusiveReflectanceFloor() {
-        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.0199f, 0.02f));
-        assertTrue(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.02f, 0.02f));
-        assertTrue(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.025f, 0.02f));
-        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(0.025f, 0.03f));
-        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(Float.NaN, 0.02f));
-        assertFalse(IdepixOlciPostProcessOp.passesCirrusWaterReflectance(Float.POSITIVE_INFINITY, 0.02f));
+    public void screensDarkCandidatesEvenWhenClassifiedAsLand() {
+        assertFalse(IdepixOlciPostProcessOp.isCirrusCandidate(481.34473, 0.0144f, true, false, 440, 0.02f));
+        assertTrue(IdepixOlciPostProcessOp.isCirrusCandidate(481.34473, 0.02f, true, false, 440, 0.02f));
+        assertFalse(IdepixOlciPostProcessOp.isCirrusCandidate(350, 0.0199f, false, false, 440, 0.02f));
+        assertFalse(IdepixOlciPostProcessOp.isCirrusCandidate(350, 0.025f, false, false, 440, 0.03f));
+        assertFalse(IdepixOlciPostProcessOp.isCirrusCandidate(350, Float.NaN, true, false, 440, 0.02f));
+        assertFalse(IdepixOlciPostProcessOp.isCirrusCandidate(350, Float.POSITIVE_INFINITY, true, false, 440, 0.02f));
+    }
+
+    @Test
+    public void usesWaterPressureCutoffForFreshInlandWaterEvenWhenClassifiedAsLand() {
+        assertFalse(IdepixOlciPostProcessOp.isCirrusCandidate(481.34473, 0.03f, true, true, 440, 0.02f));
+        assertFalse(IdepixOlciPostProcessOp.isCirrusCandidate(440, 0.03f, true, true, 440, 0.02f));
+        assertTrue(IdepixOlciPostProcessOp.isCirrusCandidate(439.99, 0.03f, true, true, 440, 0.02f));
     }
 
     @Test

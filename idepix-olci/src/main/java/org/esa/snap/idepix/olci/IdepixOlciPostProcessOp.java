@@ -96,6 +96,7 @@ public class IdepixOlciPostProcessOp extends Operator {
     private Band cthBand;
     private Band filteredPressureBand;
     private Band cirrusReflectanceBand;
+    private Band cirrusQualityFlagBand;
     private Band waterReflectanceBand;
     private Band nirReflectanceBand;
     private Band redReflectanceBand;
@@ -204,6 +205,7 @@ public class IdepixOlciPostProcessOp extends Operator {
             Product reflectances = reflectanceProduct == null
                     ? IdepixOlciUtils.computeRadiance2ReflectanceProduct(l1bProduct) : reflectanceProduct;
             cirrusReflectanceBand = IdepixOlciUtils.requireBand(reflectances, "Oa21_reflectance");
+            cirrusQualityFlagBand = IdepixOlciUtils.requireBand(l1bProduct, IdepixOlciConstants.OLCI_QUALITY_FLAGS_BAND_NAME);
             IdepixOlciUtils.addCirrusFlag(postProcessedCloudProduct, cirrusWaterThreshold, cirrusWaterMinReflectance);
         }
         setTargetProduct(postProcessedCloudProduct);
@@ -317,23 +319,27 @@ public class IdepixOlciPostProcessOp extends Operator {
         if (filteredPressureBand != null) {
             Tile filteredPressure = getSourceTile(filteredPressureBand, targetRectangle);
             Tile cirrusReflectance = getSourceTile(cirrusReflectanceBand, targetRectangle);
+            Tile qualityFlags = getSourceTile(cirrusQualityFlagBand, targetRectangle);
             for (int y = targetRectangle.y; y < targetRectangle.y + targetRectangle.height; y++) {
                 checkForCancellation();
                 for (int x = targetRectangle.x; x < targetRectangle.x + targetRectangle.width; x++) {
                     boolean landOrCoast = sourceFlagTile.getSampleBit(x, y, IdepixConstants.IDEPIX_LAND)
                             || sourceFlagTile.getSampleBit(x, y, IdepixConstants.IDEPIX_COASTLINE);
-                    double threshold = landOrCoast ? IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA : cirrusWaterThreshold;
-                    boolean cirrus = IdepixOlciCtpFilterOp.isCirrus(filteredPressure.getSampleDouble(x, y), threshold)
-                            && (landOrCoast || passesCirrusWaterReflectance(cirrusReflectance.getSampleFloat(x, y),
-                            cirrusWaterMinReflectance));
+                    boolean inlandWater = qualityFlags.getSampleBit(x, y, IdepixOlciConstants.L1_F_FRESH_INLAND_WATER);
+                    boolean cirrus = isCirrusCandidate(filteredPressure.getSampleDouble(x, y),
+                            cirrusReflectance.getSampleFloat(x, y), landOrCoast, inlandWater,
+                            cirrusWaterThreshold, cirrusWaterMinReflectance);
                     targetTile.setSample(x, y, IdepixOlciConstants.IDEPIX_CIRRUS, cirrus);
                 }
             }
         }
     }
 
-    static boolean passesCirrusWaterReflectance(float reflectance, float minimumReflectance) {
-        return Float.isFinite(reflectance) && reflectance >= minimumReflectance;
+    static boolean isCirrusCandidate(double pressure, float reflectance, boolean landOrCoast, boolean inlandWater,
+                                     double waterThreshold, float minimumReflectance) {
+        double threshold = landOrCoast && !inlandWater ? IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA : waterThreshold;
+        return IdepixOlciCtpFilterOp.isCirrus(pressure, threshold)
+                && Float.isFinite(reflectance) && reflectance >= minimumReflectance;
     }
 
     private void combineFlags(int x, int y, Tile sourceFlagTile, Tile targetTile) {

@@ -187,12 +187,14 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
     <b>Compute experimental cirrus flag</b><br>
     Enable with <code>-PcomputeCirrus=true</code>. Camera transitions in cloud-top pressure are
     corrected in hPa, then a 3 × 3 median filter removes isolated speckle. Invalid pressures are
-    excluded from the median and an invalid centre pixel stays invalid. A valid pixel is flagged
-    in <code>IDEPIX_CIRRUS</code> when its filtered pressure is strictly below 490 hPa over land and
-    coastline. Over water, filtered pressure must be below 440 hPa and Oa21 top-of-atmosphere
-    reflectance (1020 nm) must be at least 0.02 by default. In GPT, use
-    <code>-PcirrusWaterThreshold</code> and <code>-PcirrusWaterMinReflectance</code>
-    to tune the two water cutoffs. The candidate flag can include pixels outside the cloud classification.
+    excluded from the median and an invalid centre pixel stays invalid. The <code>IDEPIX_CIRRUS</code>
+    flag requires filtered pressure strictly below 490 hPa over land and coastline, or below 440 hPa
+    by default over water. Pixels marked as fresh inland water in the Level-1 quality flags use the
+    water cutoff. Oa21 top-of-atmosphere reflectance (1020 nm) must be at least 0.02 by default
+    over all surfaces, which also screens dark inland water mapped as land. In GPT, use
+    <code>-PcirrusWaterThreshold</code> to tune the water pressure cutoff and
+    <code>-PcirrusWaterMinReflectance</code> to tune the reflectance floor for all surfaces.
+    The candidate flag can include pixels outside the cloud classification.
     With <code>-PoutputCtp=true</code>, the output includes raw <code>ctp</code> and the
     <code>ctp_cirrus</code> band used for the threshold, both in hPa.
 </p>
