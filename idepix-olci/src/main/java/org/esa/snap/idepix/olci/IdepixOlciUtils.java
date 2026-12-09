@@ -89,9 +89,9 @@ class IdepixOlciUtils {
     static void addCirrusFlag(Product product, double waterThreshold, float waterMinReflectance) {
         String band = IdepixConstants.CLASSIF_BAND_NAME;
         String flag = "IDEPIX_CIRRUS";
-        String description = "Experimental cirrus candidate with Oa21 reflectance of at least " + waterMinReflectance
-                + " and filtered CTP below " + IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA
-                + " hPa over land and coastline or " + waterThreshold + " hPa over water (including inland water)";
+        String description = "Experimental cirrus candidate with filtered CTP below "
+                + IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA + " hPa over land, or below " + waterThreshold
+                + " hPa and Oa21 reflectance of at least " + waterMinReflectance + " over water identified by flags or NDWI";
         product.getFlagCodingGroup().get(band).addFlag(flag, 1 << IdepixOlciConstants.IDEPIX_CIRRUS, description);
         product.getMaskGroup().add(Mask.BandMathsType.create(flag, description,
                 product.getSceneRasterWidth(), product.getSceneRasterHeight(),

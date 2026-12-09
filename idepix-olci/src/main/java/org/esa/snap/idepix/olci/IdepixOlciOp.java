@@ -143,8 +143,8 @@ public class IdepixOlciOp extends BasisOp {
             description = "Maximum filtered CTP for a water pixel to be a cirrus candidate (exclusive).")
     private double cirrusWaterThreshold;
 
-    @Parameter(defaultValue = "0.02", interval = "(0,1]", label = "Cirrus Oa21 reflectance floor",
-            description = "Minimum Oa21 top-of-atmosphere reflectance for a cirrus candidate over any surface.")
+    @Parameter(defaultValue = "0.02", interval = "(0,1]", label = "Cirrus Oa21 reflectance floor over water",
+            description = "Minimum Oa21 top-of-atmosphere reflectance for a cirrus candidate over water.")
     private float cirrusWaterMinReflectance;
 
     @Parameter(defaultValue = "false", label = "Correct CTH camera seams",

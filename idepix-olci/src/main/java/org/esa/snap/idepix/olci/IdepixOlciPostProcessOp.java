@@ -96,6 +96,8 @@ public class IdepixOlciPostProcessOp extends Operator {
     private Band cthBand;
     private Band filteredPressureBand;
     private Band cirrusReflectanceBand;
+    private Band cirrusGreenReflectanceBand;
+    private Band cirrusNirReflectanceBand;
     private Band cirrusQualityFlagBand;
     private Band waterReflectanceBand;
     private Band nirReflectanceBand;
@@ -205,6 +207,8 @@ public class IdepixOlciPostProcessOp extends Operator {
             Product reflectances = reflectanceProduct == null
                     ? IdepixOlciUtils.computeRadiance2ReflectanceProduct(l1bProduct) : reflectanceProduct;
             cirrusReflectanceBand = IdepixOlciUtils.requireBand(reflectances, "Oa21_reflectance");
+            cirrusGreenReflectanceBand = IdepixOlciUtils.requireBand(reflectances, "Oa06_reflectance");
+            cirrusNirReflectanceBand = IdepixOlciUtils.requireBand(reflectances, "Oa17_reflectance");
             cirrusQualityFlagBand = IdepixOlciUtils.requireBand(l1bProduct, IdepixOlciConstants.OLCI_QUALITY_FLAGS_BAND_NAME);
             IdepixOlciUtils.addCirrusFlag(postProcessedCloudProduct, cirrusWaterThreshold, cirrusWaterMinReflectance);
         }
@@ -319,6 +323,8 @@ public class IdepixOlciPostProcessOp extends Operator {
         if (filteredPressureBand != null) {
             Tile filteredPressure = getSourceTile(filteredPressureBand, targetRectangle);
             Tile cirrusReflectance = getSourceTile(cirrusReflectanceBand, targetRectangle);
+            Tile greenReflectance = getSourceTile(cirrusGreenReflectanceBand, targetRectangle);
+            Tile nirReflectance = getSourceTile(cirrusNirReflectanceBand, targetRectangle);
             Tile qualityFlags = getSourceTile(cirrusQualityFlagBand, targetRectangle);
             for (int y = targetRectangle.y; y < targetRectangle.y + targetRectangle.height; y++) {
                 checkForCancellation();
@@ -326,8 +332,10 @@ public class IdepixOlciPostProcessOp extends Operator {
                     boolean landOrCoast = sourceFlagTile.getSampleBit(x, y, IdepixConstants.IDEPIX_LAND)
                             || sourceFlagTile.getSampleBit(x, y, IdepixConstants.IDEPIX_COASTLINE);
                     boolean inlandWater = qualityFlags.getSampleBit(x, y, IdepixOlciConstants.L1_F_FRESH_INLAND_WATER);
+                    boolean water = !landOrCoast || inlandWater || isWaterByNdwi(
+                            greenReflectance.getSampleDouble(x, y), nirReflectance.getSampleDouble(x, y));
                     boolean cirrus = isCirrusCandidate(filteredPressure.getSampleDouble(x, y),
-                            cirrusReflectance.getSampleFloat(x, y), landOrCoast, inlandWater,
+                            cirrusReflectance.getSampleFloat(x, y), water,
                             cirrusWaterThreshold, cirrusWaterMinReflectance);
                     targetTile.setSample(x, y, IdepixOlciConstants.IDEPIX_CIRRUS, cirrus);
                 }
@@ -335,11 +343,16 @@ public class IdepixOlciPostProcessOp extends Operator {
         }
     }
 
-    static boolean isCirrusCandidate(double pressure, float reflectance, boolean landOrCoast, boolean inlandWater,
+    static boolean isWaterByNdwi(double green, double nir) {
+        double sum = green + nir;
+        return green >= 0 && nir >= 0 && sum > 0 && Double.isFinite(sum) && (green - nir) / sum > 0.1;
+    }
+
+    static boolean isCirrusCandidate(double pressure, float reflectance, boolean water,
                                      double waterThreshold, float minimumReflectance) {
-        double threshold = landOrCoast && !inlandWater ? IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA : waterThreshold;
+        double threshold = water ? waterThreshold : IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA;
         return IdepixOlciCtpFilterOp.isCirrus(pressure, threshold)
-                && Float.isFinite(reflectance) && reflectance >= minimumReflectance;
+                && (!water || (Float.isFinite(reflectance) && reflectance >= minimumReflectance));
     }
 
     private void combineFlags(int x, int y, Tile sourceFlagTile, Tile targetTile) {
