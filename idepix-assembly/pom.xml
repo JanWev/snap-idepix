@@ -16,6 +16,10 @@
 
     <description>Collects NBM modules in one directory for uploading to SNAP repository</description>
 
+    <properties>
+        <idepix-olci.version>14.0.1-SNAPSHOT</idepix-olci.version>
+    </properties>
+
     <dependencies>
         <!-- mp: Shall not be released -->
         <!--                                <dependency>-->
@@ -51,7 +55,7 @@
         <dependency>
             <groupId>org.esa.snap</groupId>
             <artifactId>idepix-olci</artifactId>
-            <version>14.0.0</version>
+            <version>${idepix-olci.version}</version>
             <type>nbm</type>
         </dependency>
         <!-- mp: Shall not be released -->
@@ -164,7 +168,7 @@
                                 <artifactItem>
                                     <groupId>org.esa.snap</groupId>
                                     <artifactId>idepix-olci</artifactId>
-                                    <version>14.0.0</version>
+                                    <version>${idepix-olci.version}</version>
                                     <type>nbm</type>
                                 </artifactItem>
                                 <!-- mp: Shall not be released yet -->
