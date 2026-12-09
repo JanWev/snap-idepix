@@ -125,67 +125,59 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 
 <p class="i1">
     <b>Compute cloud shadow: </b><br>
-    If set, a cloud shadow is computed and added to the pixel classification. The default value is 'true'.
+    Enabled by default. Cloud shadow processing uses seam-corrected cloud-top height,
+    OLCI spectral matching and dark patch growth.
 </p>
 
 <p class="i1">
-    <b>Use spectral cloud shadow matching</b><br>
-    This experimental option is disabled by default and applies when cloud shadow computation is enabled.
+    <b>Spectral cloud shadow matching</b><br>
     The algorithm compares the top-of-atmosphere reflectance of a geometrically projected shadow
-    with a reference, using Oa17 over land and Oa06 over water. The candidate must be at least 15%
-    darker than the median in a square ring three to five pixels away. A broad shadow can cover this
-    entire ring. The algorithm also accepts candidates at least 10% darker than the median in a wider
-    ring sampled at four-pixel intervals from 16 to 32 pixels away. It skips this wider test if the candidate is more
-    than 5% brighter than the local median. Each ring requires at least eight valid, clear samples
-    of the same surface type.
+    with a nearby same-surface reference. It samples a near ring three to five pixels away and can
+    use a wider ring sampled at four-pixel intervals from 16 to 32 pixels away. Each ring requires
+    at least eight valid, clear samples of the same surface type.
     The projection uses the local solar and viewing angles to calculate the direction and length
     of the displacement. For each casting pixel it searches a height interval ending 300 m above
     the estimated cloud top. The interval extends below the top by 30% of its height above ground,
     bounded to 600–1,500 m and clipped at ground level. Small gaps may be filled within the
     projected area when spectrally similar matched pixels bracket the gap within four pixels on
-    each side. The spectral mode excludes coastline and snow or ice pixels.
-    To compare the two modes in GPT, set <code>-PuseSpectralCloudShadowMatching=true</code>
-    for the spectral run.
+    each side. Spectral matching excludes coastline and snow or ice pixels.
 </p>
 
 <p class="i1">
-    <b>Use OLCI-specific shadow bands</b><br>
-    This experimental option is disabled by default and requires spectral cloud shadow matching.
-    Over water, Oa01 at 400 nm replaces Oa06 and the candidate must be at least 2% darker than its
+    <b>OLCI shadow bands</b><br>
+    Over water, Oa01 at 400 nm is used and the candidate must be at least 2% darker than its
     reference median. Over land, Oa08 and Oa11 define a normalized red-edge index used to select
     reference pixels with similar spectral shape. The algorithm divides the candidate's Oa11 and
     Oa17 reflectances by their respective reference medians and averages the two ratios.
     Both bands must darken by at least 3%, with mean darkening of at least 12% for the near ring
-    or 8% for the wide ring. In GPT, enable the option with <code>-PuseOlciSpecificShadowBands=true</code>.
+    or 8% for the wide ring.
 </p>
 
 <p class="i1">
-    <b>Grow cloud shadows into dark patches</b><br>
-    This experimental option is disabled by default. It requires cloud shadow computation,
-    spectral cloud shadow matching and OLCI-specific shadow bands. Growth starts from shadow
+    <b>Cloud shadow patch growth</b><br>
+    Growth starts from shadow
     pixels with at least two same-surface shadow neighbours. It follows side-adjacent dark pixels
     of the same surface type, up to four full-resolution pixels or one reduced-resolution pixel.
     Each addition must have a cloud within 48 full-resolution or 12 reduced-resolution pixels
     along the local solar and viewing projection. The growth search uses the projection direction
     without requiring a match to the retrieved cloud-top height.
     The <code>IDEPIX_CLOUD_SHADOW</code> mask includes the added pixels.
-    In GPT, enable this option with <code>-PgrowCloudShadowPatches=true</code>.
 </p>
 
 <p class="i1">
-    <b>Correct CTH camera seams</b><br>
-    This experimental option is disabled by default in IdePix OLCI. It detects camera transitions
+    <b>Cloud-top height and camera seams</b><br>
+    IdePix OLCI detects camera transitions
     from the Level-1B detector indices. Where cloud continues across a transition and the Oa12
     reflectances are similar, it estimates a height offset from nearby rows and tapers the
     correction within 16 full-resolution pixels or four reduced-resolution pixels on each side.
     The corrected height is used by cloud-shadow projection. Select <b>Write cloud-top height</b>
     to export the <code>cth</code> band in metres for cloudy pixels.
-    In GPT, use <code>-PcorrectCthSeams=true -PoutputCth=true</code>.
+    In GPT, use <code>-PoutputCth=true</code> to export the corrected height.
 </p>
 
 <p class="i1">
-    <b>Compute experimental cirrus flag</b><br>
-    Enable with <code>-PcomputeCirrus=true</code>. Camera transitions in cloud-top pressure are
+    <b>Cirrus flag</b><br>
+    IdePix OLCI always computes the cirrus flag. Camera transitions in cloud-top pressure are
     corrected in hPa, then a 3 × 3 median filter removes isolated speckle. Invalid pressures are
     excluded from the median and an invalid centre pixel stays invalid. The <code>IDEPIX_CIRRUS</code>
     flag requires filtered pressure strictly below 490 hPa over land and coastline, or below 440 hPa

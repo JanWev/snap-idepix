@@ -26,7 +26,7 @@
     </parent>
 
     <artifactId>idepix-olci</artifactId>
-    <version>14.0.0.10</version>
+    <version>14.0.0.11</version>
 
     <packaging>nbm</packaging>
     

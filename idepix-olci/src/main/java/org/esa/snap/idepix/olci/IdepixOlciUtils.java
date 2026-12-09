@@ -67,12 +67,7 @@ class IdepixOlciUtils {
         return flagCoding;
     }
 
-    /**
-     * Provides OLCI pixel classification flag bitmask
-     *
-     * @param classifProduct - the pixel classification product
-     */
-    static void setupOlciClassifBitmask(Product classifProduct) {
+    static void setupOlciClassifBitmask(Product classifProduct, double waterThreshold, float waterMinReflectance) {
         int index = IdepixFlagCoding.setupDefaultClassifBitmask(classifProduct);
 
         int w = classifProduct.getSceneRasterWidth();
@@ -83,17 +78,18 @@ class IdepixOlciUtils {
         mask = Mask.BandMathsType.create("IDEPIX_MOUNTAIN_SHADOW", IdepixOlciConstants.IDEPIX_MOUNTAIN_SHADOW_DESCR_TEXT, w, h,
                 "pixel_classif_flags.IDEPIX_MOUNTAIN_SHADOW",
                 IdepixFlagCoding.getRandomColour(r), 0.5f);
-        classifProduct.getMaskGroup().add(index, mask);
+        classifProduct.getMaskGroup().add(index++, mask);
+        addCirrusFlag(classifProduct, waterThreshold, waterMinReflectance, index);
     }
 
-    static void addCirrusFlag(Product product, double waterThreshold, float waterMinReflectance) {
+    static void addCirrusFlag(Product product, double waterThreshold, float waterMinReflectance, int maskIndex) {
         String band = IdepixConstants.CLASSIF_BAND_NAME;
         String flag = "IDEPIX_CIRRUS";
         String description = "Experimental cirrus candidate with filtered CTP below "
                 + IdepixOlciCtpFilterOp.LAND_CIRRUS_THRESHOLD_HPA + " hPa over land, or below " + waterThreshold
                 + " hPa and Oa21 reflectance of at least " + waterMinReflectance + " over water identified by flags or NDWI";
         product.getFlagCodingGroup().get(band).addFlag(flag, 1 << IdepixOlciConstants.IDEPIX_CIRRUS, description);
-        product.getMaskGroup().add(Mask.BandMathsType.create(flag, description,
+        product.getMaskGroup().add(maskIndex, Mask.BandMathsType.create(flag, description,
                 product.getSceneRasterWidth(), product.getSceneRasterHeight(),
                 band + "." + flag, new Color(166, 88, 232), 0.5f));
     }

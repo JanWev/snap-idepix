@@ -210,7 +210,8 @@ public class IdepixOlciPostProcessOp extends Operator {
             cirrusGreenReflectanceBand = IdepixOlciUtils.requireBand(reflectances, "Oa06_reflectance");
             cirrusNirReflectanceBand = IdepixOlciUtils.requireBand(reflectances, "Oa17_reflectance");
             cirrusQualityFlagBand = IdepixOlciUtils.requireBand(l1bProduct, IdepixOlciConstants.OLCI_QUALITY_FLAGS_BAND_NAME);
-            IdepixOlciUtils.addCirrusFlag(postProcessedCloudProduct, cirrusWaterThreshold, cirrusWaterMinReflectance);
+            IdepixOlciUtils.addCirrusFlag(postProcessedCloudProduct, cirrusWaterThreshold, cirrusWaterMinReflectance,
+                    postProcessedCloudProduct.getMaskGroup().getNodeCount());
         }
         setTargetProduct(postProcessedCloudProduct);
     }

@@ -16,10 +16,16 @@
 
 package org.esa.snap.idepix.olci;
 
+import org.esa.snap.core.datamodel.Mask;
+import org.esa.snap.core.datamodel.Product;
 import org.esa.snap.core.gpf.GPF;
 import org.esa.snap.core.gpf.OperatorSpi;
 import org.esa.snap.core.gpf.OperatorSpiRegistry;
 import org.junit.Test;
+
+import java.awt.Color;
+import java.util.Arrays;
+import java.util.List;
 
 import static org.junit.Assert.*;
 
@@ -35,6 +41,30 @@ public class IdepixOlciOpTest {
         assertSame(operatorSpi.getOperatorClass(), operatorSpi.getOperatorDescriptor().getOperatorClass());
     }
 
-    // todo: continue
+    @Test
+    public void exposesCirrusThresholdsAndTheCloudShadowSwitch() {
+        var descriptor = new IdepixOlciOp.Spi().getOperatorDescriptor();
+        List<String> parameters = Arrays.stream(descriptor.getParameterDescriptors())
+                .map(parameter -> parameter.getName())
+                .toList();
+        assertTrue(parameters.containsAll(List.of("computeCloudShadow", "cirrusWaterThreshold", "cirrusWaterMinReflectance")));
+        for (String removed : List.of("useSpectralCloudShadowMatching", "useOlciSpecificShadowBands",
+                "growCloudShadowPatches", "correctCthSeams", "computeCirrus")) {
+            assertFalse(removed, parameters.contains(removed));
+        }
+    }
+
+    @Test
+    public void insertsCirrusAfterTheOtherIdepixMasksAndBeforeLevelOneMasks() {
+        Product product = new Product("test", "OLCI", 1, 1);
+        product.getFlagCodingGroup().add(IdepixOlciUtils.createOlciFlagCoding());
+        product.getMaskGroup().add(Mask.BandMathsType.create("quality_land", "", 1, 1, "true", Color.RED, 0.5));
+
+        IdepixOlciUtils.setupOlciClassifBitmask(product, 440, 0.02f);
+
+        String[] masks = product.getMaskGroup().getNodeNames();
+        assertArrayEquals(new String[]{"IDEPIX_MOUNTAIN_SHADOW", "IDEPIX_CIRRUS", "quality_land"},
+                Arrays.copyOfRange(masks, masks.length - 3, masks.length));
+    }
 
 }
