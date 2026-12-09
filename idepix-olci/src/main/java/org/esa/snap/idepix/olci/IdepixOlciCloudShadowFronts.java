@@ -53,6 +53,7 @@ class IdepixOlciCloudShadowFronts {
     private final Tile ctpTile;
     private final Tile slpTile;
     private final Tile cthTile;
+    private final IdepixOlciCloudObjectHeights objectHeights;
     private final Tile[] temperatureProfileTPGTiles;
     private final Tile altTile;
 
@@ -61,7 +62,7 @@ class IdepixOlciCloudShadowFronts {
                                 Tile ozaTile, Tile oaaTile,
                                 Tile ctpTile, Tile slpTile, Tile cthTile,
                                 Tile[] temperatureProfileTPGTiles,
-                                Tile altTile) {
+                                Tile altTile, IdepixOlciCloudObjectHeights objectHeights) {
         this.geoCoding = geoCoding;
         this.szaTile = szaTile;
         this.saaTile = saaTile;
@@ -72,6 +73,7 @@ class IdepixOlciCloudShadowFronts {
         this.cthTile = cthTile;
         this.temperatureProfileTPGTiles = temperatureProfileTPGTiles;
         this.altTile = altTile;
+        this.objectHeights = objectHeights;
     }
 
     void computeCloudShadow(Tile sourceFlagTile, Tile targetTile) {
@@ -115,15 +117,19 @@ class IdepixOlciCloudShadowFronts {
     }
 
     void computeSpectralCloudShadow(Tile sourceFlags, Tile target, IdepixOlciCloudShadowMatcher matcher,
-                                    int searchRadius, int growthSteps, int growthSearchRadius) {
+                                    int searchRadius, int growthSteps, int growthSearchRadius, byte[][] forwardCandidates) {
         Rectangle candidates = altTile.getRectangle();
-        byte[][] state = new byte[candidates.height][candidates.width];
+        byte[][] state = forwardCandidates == null ? new byte[candidates.height][candidates.width] : forwardCandidates;
         for (int iy = 0; iy < candidates.height; iy++) {
             int y = candidates.y + iy;
             for (int ix = 0; ix < candidates.width; ix++) {
                 int x = candidates.x + ix;
-                if (matcher.isEligible(x, y) && getCloudShadow(sourceFlags, target, x, y, searchRadius, true)) {
+                boolean candidate = matcher.isEligible(x, y) && (forwardCandidates == null
+                        ? getCloudShadow(sourceFlags, target, x, y, searchRadius, true) : state[iy][ix] != 0);
+                if (candidate) {
                     state[iy][ix] = matcher.matches(x, y) ? SPECTRAL_MATCH : GEOMETRIC_CANDIDATE;
+                } else {
+                    state[iy][ix] = 0;
                 }
             }
         }
@@ -359,6 +365,9 @@ class IdepixOlciCloudShadowFronts {
     }
 
     private float getCloudHeight(int x, int y, double[] temperature) {
+        if (objectHeights != null) {
+            return objectHeights.get(x, y);
+        }
         if (cthTile != null) {
             return cthTile.getSampleFloat(x, y);
         }

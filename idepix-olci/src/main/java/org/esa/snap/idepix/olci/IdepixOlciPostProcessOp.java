@@ -56,6 +56,9 @@ public class IdepixOlciPostProcessOp extends Operator {
             description = " Compute cloud shadow with latest 'fronts' algorithm. Requires CTP product.")
     private boolean computeCloudShadow;
 
+    @Parameter(defaultValue = "A", valueSet = {"A", "B", "C", "D"})
+    private String cloudShadowScenario;
+
     @Parameter(defaultValue = "false")
     private boolean useSpectralCloudShadowMatching;
 
@@ -120,6 +123,7 @@ public class IdepixOlciPostProcessOp extends Operator {
     private int spectralSearchRadius;
     private int growthSteps;
     private int growthSearchRadius;
+    private volatile IdepixOlciCloudObjectHeights objectHeights;
 
     @Override
     public void initialize() throws OperatorException {
@@ -192,6 +196,10 @@ public class IdepixOlciPostProcessOp extends Operator {
                 spectralRectExtender = new RectangleExtender(sceneBounds, radius, radius);
                 spectralSearchRadius = reducedResolution ? 32 : 128;
             }
+            if (!"A".equals(cloudShadowScenario) && (cthBand == null || !useOlciSpecificShadowBands
+                    || !useSpectralCloudShadowMatching)) {
+                throw new OperatorException("Cloud shadow scenarios B–D need corrected CTH and OLCI spectral matching.");
+            }
         }
 
         int cloudShadowExtent = l1bProduct.getName().contains("FR____") ? 64 : 16;
@@ -227,6 +235,36 @@ public class IdepixOlciPostProcessOp extends Operator {
             throw new OperatorException("Spectral cloud shadow matching needs the " + bandName + " reflectance band.");
         }
         return band;
+    }
+
+    private IdepixOlciCloudObjectHeights getObjectHeights() {
+        if ("A".equals(cloudShadowScenario)) return null;
+        synchronized (this) {
+            if (objectHeights == null) {
+                Rectangle scene = new Rectangle(origCloudFlagBand.getRasterWidth(), origCloudFlagBand.getRasterHeight());
+                Tile flags = getSourceTile(origCloudFlagBand, scene);
+                Tile cth = getSourceTile(cthBand, scene);
+                IdepixOlciCloudObjectHeights.HeightFit fitter = null;
+                if ("D".equals(cloudShadowScenario)) {
+                    var matcher = createMatcher(flags, scene);
+                    fitter = forwardProjection(getSourceTile(altBand, scene)).fitter(cth, matcher);
+                }
+                objectHeights = new IdepixOlciCloudObjectHeights(flags, cth, fitter, this::checkForCancellation);
+            }
+            return objectHeights;
+        }
+    }
+
+    private IdepixOlciForwardCloudShadow forwardProjection(Tile terrain) {
+        return new IdepixOlciForwardCloudShadow(geoCoding, szaTPG, saaTPG, ozaTPG, oaaTPG, terrain,
+                spectralSearchRadius);
+    }
+
+    private IdepixOlciCloudShadowMatcher createMatcher(Tile referenceFlags, Rectangle rectangle) {
+        return new IdepixOlciCloudShadowMatcher(referenceFlags,
+                getSourceTile(waterReflectanceBand, rectangle), getSourceTile(nirReflectanceBand, rectangle),
+                useOlciSpecificShadowBands ? getSourceTile(redReflectanceBand, rectangle) : null,
+                useOlciSpecificShadowBands ? getSourceTile(redEdgeReflectanceBand, rectangle) : null);
     }
 
     private void ensureBandsAreCopied(Product source, Product target, String... bandNames) {
@@ -269,6 +307,7 @@ public class IdepixOlciPostProcessOp extends Operator {
         }
 
         if (computeCloudShadow) {
+            IdepixOlciCloudObjectHeights heights = getObjectHeights();
             Tile szaTile = getSourceTile(szaTPG, srcRectangle);
             Tile saaTile = getSourceTile(saaTPG, srcRectangle);
             Tile ozaTile = getSourceTile(ozaTPG, srcRectangle);
@@ -293,18 +332,17 @@ public class IdepixOlciPostProcessOp extends Operator {
                     ozaTile, oaaTile,
                     ctpTile, slpTile, cthTile,
                     temperatureProfileTPGTiles,
-                    altTile);
+                    altTile, heights);
             if (spectralRectExtender != null) {
                 Rectangle reflectanceRectangle = spectralRectExtender.extend(targetRectangle);
                 Tile referenceFlags = srcRectangle.contains(reflectanceRectangle)
                         ? sourceFlagTile : getSourceTile(origCloudFlagBand, reflectanceRectangle);
-                IdepixOlciCloudShadowMatcher matcher = new IdepixOlciCloudShadowMatcher(referenceFlags,
-                        getSourceTile(waterReflectanceBand, reflectanceRectangle),
-                        getSourceTile(nirReflectanceBand, reflectanceRectangle),
-                        useOlciSpecificShadowBands ? getSourceTile(redReflectanceBand, reflectanceRectangle) : null,
-                        useOlciSpecificShadowBands ? getSourceTile(redEdgeReflectanceBand, reflectanceRectangle) : null);
+                IdepixOlciCloudShadowMatcher matcher = createMatcher(referenceFlags, reflectanceRectangle);
+                byte[][] forwardCandidates = ("C".equals(cloudShadowScenario) || "D".equals(cloudShadowScenario))
+                        ? forwardProjection(getSourceTile(altBand, srcRectangle)).candidates(
+                        candidateRectangle, heights, this::checkForCancellation) : null;
                 cloudShadowFronts.computeSpectralCloudShadow(sourceFlagTile, targetTile, matcher,
-                        spectralSearchRadius, growthSteps, growthSearchRadius);
+                        spectralSearchRadius, growthSteps, growthSearchRadius, forwardCandidates);
             } else {
                 cloudShadowFronts.computeCloudShadow(sourceFlagTile, targetTile);
             }

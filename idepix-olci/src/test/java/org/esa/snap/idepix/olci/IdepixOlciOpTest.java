@@ -47,7 +47,8 @@ public class IdepixOlciOpTest {
         List<String> parameters = Arrays.stream(descriptor.getParameterDescriptors())
                 .map(parameter -> parameter.getName())
                 .toList();
-        assertTrue(parameters.containsAll(List.of("computeCloudShadow", "cirrusWaterThreshold", "cirrusWaterMinReflectance")));
+        assertTrue(parameters.containsAll(List.of("computeCloudShadow", "cloudShadowScenario",
+                "cirrusWaterThreshold", "cirrusWaterMinReflectance")));
         for (String removed : List.of("useSpectralCloudShadowMatching", "useOlciSpecificShadowBands",
                 "growCloudShadowPatches", "correctCthSeams", "computeCirrus")) {
             assertFalse(removed, parameters.contains(removed));

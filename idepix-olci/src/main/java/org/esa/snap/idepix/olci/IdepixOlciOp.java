@@ -106,6 +106,14 @@ public class IdepixOlciOp extends BasisOp {
             description = "Compute cloud shadows using seam-corrected cloud height, OLCI spectral matching and dark patch growth.")
     private boolean computeCloudShadow;
 
+    static final String DEFAULT_SHADOW_MODE = "A";
+
+    @Parameter(defaultValue = DEFAULT_SHADOW_MODE, valueSet = {"A", "B", "C", "D"},
+            label = "Cloud shadow scenario (A–D)",
+            description = "A: pixel heights and clear-first search. B: median cloud height and clear-first search. "
+                    + "C: cloud-first projection with median cloud height. D: cloud-first projection with a fitted height.")
+    private String cloudShadowScenario;
+
     @Parameter(description = "Path to alternative tensorflow neuronal net directory for CTP retrieval " +
             "Use this to replace the standard neuronal net 'nn_training_20190131_I7x30x30x30xO1'.",
             label = "Path to alternative NN for CTP retrieval")
@@ -326,6 +334,7 @@ public class IdepixOlciOp extends BasisOp {
         params.put("computeCloudBuffer", computeCloudBuffer);
         params.put("cloudBufferWidth", cloudBufferWidth);
         params.put("computeCloudShadow", computeCloudShadow);
+        params.put("cloudShadowScenario", cloudShadowScenario);
         params.put("cirrusWaterThreshold", cirrusWaterThreshold);
         params.put("cirrusWaterMinReflectance", cirrusWaterMinReflectance);
         params.put("useSpectralCloudShadowMatching", true);

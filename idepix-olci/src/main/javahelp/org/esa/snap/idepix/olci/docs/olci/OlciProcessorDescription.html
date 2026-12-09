@@ -130,6 +130,18 @@ For detailed product descriptions and file naming conventions see the Sentinel-3
 </p>
 
 <p class="i1">
+    <b>Cloud shadow scenario (A–D)</b><br>
+    A uses pixel-specific heights and searches from the clear ground pixel toward the cloud.
+    B uses the same search with one median height per four-connected cloud.
+    C projects the cloud toward the ground through the height interval around its median, using local Sun and view geometry.
+    D starts from C and tests height changes from −1,500 to +1,500 m in 500 m steps for each cloud.
+    It keeps the median when none of the alternatives provides enough additional dark-patch support.
+    The scenarios use the same spectral matching and growth. B–D read scene-wide cloud and height data to compute
+    one height per cloud consistently across tile boundaries. In GPT, use <code>-PcloudShadowScenario=A</code>
+    or choose B, C or D.
+</p>
+
+<p class="i1">
     <b>Spectral cloud shadow matching</b><br>
     The algorithm compares the top-of-atmosphere reflectance of a geometrically projected shadow
     with a nearby same-surface reference. It samples a near ring three to five pixels away and can
